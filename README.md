@@ -24,11 +24,12 @@ Run `bash desktop-app/build-app.sh` to package the current project as `dist/Reso
 
 - Clap to enter or pause music mode.
 - Pinch with both hands, stretch them apart, and release to add a string. A single pinch never creates a string. A longer string has a lower base note.
-- Swipe across one of the five sections on a string to play its note.
+- Swipe across one of the five sections on a string to play its note. Faster swipes sound louder and brighter, and make the string shimmer more strongly.
+- To change a single note section's instrument, pick guitar, synth, or metal, pinch **PAINT SECTIONS**, then pinch that section. Pinch **PAINTING** again to return to normal playing.
 - To move a string, open one palm and pinch it with the other hand, then drag it to a new place.
 - To throw a string away, pinch it with one hand for one second, then drag it over the bin and release. Without the open-palm move gesture, releasing away from the bin restores it.
 - Show two fists for two seconds to clear all strings.
-- Pinch one of the floating voice chips to choose guitar, synth, or metal guitar.
+- Pinch one of the floating voice chips to choose guitar, synth, or metal guitar for new strings and as the section-paint brush.
 - Cycle the scale chip to snap notes to A minor, C major, A minor pentatonic, or free pitch.
 - Pinch REC, play notes, pinch STOP, and pinch LOOP to repeat the take while you play more notes.
 - Open Tone for amp, sustain, room reverb, and pinch sensitivity controls. Pinch sensitivity starts lower to avoid accidental string creation or selection.

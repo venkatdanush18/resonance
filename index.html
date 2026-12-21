@@ -58,7 +58,7 @@
       <footer class="control-deck">
         <div class="deck-heading">
           <span class="eyebrow">VOICE</span>
-          <span class="deck-note">PINCH TO CHANGE</span>
+          <button class="deck-note voice-paint-button" id="voice-paint-button" data-action="paint-voice" type="button" aria-pressed="false">PAINT SECTIONS</button>
         </div>
         <div class="voice-list" role="group" aria-label="Instrument sound">
           <button class="voice-chip is-selected" type="button" data-voice="guitar" aria-pressed="true">
@@ -112,7 +112,8 @@
           <ol>
             <li><b>Clap</b><span>Enter or pause the music stage.</span></li>
             <li><b>Pinch both hands</b><span>Only two pinches create a string. Make one per second and release both hands before the next.</span></li>
-            <li><b>Play five notes</b><span>Swipe across different sections. Each pluck adds a visible vibration and pitch vibrato.</span></li>
+            <li><b>Play five notes</b><span>Swipe across sections. Faster swipes sound louder and brighter; the note mark shows each section’s voice.</span></li>
+            <li><b>Paint a section</b><span>Choose a voice chip, turn on PAINT SECTIONS, then pinch a note section to assign that voice.</span></li>
             <li><b>Move a string</b><span>Open one palm, pinch a string with the other hand, then move it.</span></li>
             <li><b>Throw it away</b><span>Without an open palm, hold a one-hand pinch on a string for one second and drag it to the bin.</span></li>
             <li><b>Clear every string</b><span>Show two fists and hold them for two seconds.</span></li>

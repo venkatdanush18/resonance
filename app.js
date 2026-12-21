@@ -31,6 +31,7 @@ const loopLabel = document.querySelector("#loop-label");
 const toneButton = document.querySelector("#tone-button");
 const toneControls = document.querySelector("#tone-controls");
 const sensitivityCopy = document.querySelector("#sensitivity-copy");
+const voicePaintButton = document.querySelector("#voice-paint-button");
 
 const modelUrl = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
 const wasmUrl = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";
@@ -44,6 +45,8 @@ const scaleModes = [
 const hands = new Map();
 const strings = [];
 const voiceButtons = [...document.querySelectorAll("[data-voice]")];
+const voiceNames = { guitar: "GUITAR", synth: "SYNTH", metal: "METAL" };
+const voiceMarks = { guitar: "∿", synth: "⌁", metal: "ϟ" };
 let landmarker;
 let audioContext;
 let masterGain;
@@ -51,6 +54,7 @@ let analyser;
 let roomGain;
 let microphoneStream;
 let activeVoice = "guitar";
+let voicePaintMode = false;
 let activeScaleIndex = 0;
 let musicActive = false;
 let draft = null;
@@ -227,13 +231,30 @@ function setVoice(voice) {
     button.classList.toggle("is-selected", selected);
     button.setAttribute("aria-pressed", String(selected));
   }
+  updateVoicePaintUI();
   const label = voice === "metal" ? "METAL GUITAR" : voice.toUpperCase();
-  showHint(`${label} VOICE`, voice === "metal" ? "ϟ" : "⌁", 1500);
+  showHint(voicePaintMode ? `${label} BRUSH · PINCH A SECTION` : `${label} VOICE`, voiceMarks[voice], 1500);
+}
+
+function updateVoicePaintUI() {
+  voicePaintButton.classList.toggle("is-painting", voicePaintMode);
+  voicePaintButton.setAttribute("aria-pressed", String(voicePaintMode));
+  voicePaintButton.textContent = voicePaintMode ? `PAINTING · ${voiceNames[activeVoice]}` : "PAINT SECTIONS";
+  voicePaintButton.title = voicePaintMode
+    ? `Pinch a note section to assign ${voiceNames[activeVoice].toLowerCase()}`
+    : "Choose a voice, then pinch this to paint a note section";
+}
+
+function toggleVoicePaint() {
+  voicePaintMode = !voicePaintMode;
+  updateVoicePaintUI();
+  showHint(voicePaintMode ? `PINCH A SECTION · ${voiceNames[activeVoice]} BRUSH` : "SECTION PAINT OFF", voicePaintMode ? voiceMarks[activeVoice] : "⌁", 1700);
 }
 
 for (const button of voiceButtons) {
   button.addEventListener("click", () => setVoice(button.dataset.voice));
 }
+voicePaintButton.addEventListener("click", toggleVoicePaint);
 
 document.querySelector("#help-button").addEventListener("click", () => {
   guidePanel.classList.add("is-open");
@@ -369,10 +390,11 @@ function createRoomImpulse() {
   return impulse;
 }
 
-function playNote(frequency, voice = activeVoice, loopReplay = false) {
+function playNote(frequency, voice = activeVoice, loopReplay = false, velocity = 1) {
   if (!audioContext || !masterGain) return;
+  velocity = Math.max(0.42, Math.min(1.35, velocity));
   lastInstrumentAt = performance.now();
-  if (recording && !loopReplay) recordedNotes.push({ at: lastInstrumentAt - recordStartedAt, frequency, voice });
+  if (recording && !loopReplay) recordedNotes.push({ at: lastInstrumentAt - recordStartedAt, frequency, voice, velocity });
   const now = audioContext.currentTime;
   const envelope = audioContext.createGain();
   const filter = audioContext.createBiquadFilter();
@@ -382,14 +404,15 @@ function playNote(frequency, voice = activeVoice, loopReplay = false) {
   const notes = voice === "metal" ? [0, -7, 7] : voice === "guitar" ? [0, 2] : [0];
   const baseDuration = voice === "synth" ? 1.15 : voice === "metal" ? 0.72 : 0.58;
   const duration = baseDuration * tone.sustain;
-  const peak = voice === "metal" ? 0.3 : voice === "synth" ? 0.2 : 0.24;
+  const peak = (voice === "metal" ? 0.3 : voice === "synth" ? 0.2 : 0.24) * velocity;
 
   envelope.gain.setValueAtTime(0.0001, now);
   envelope.gain.exponentialRampToValueAtTime(peak, now + 0.012);
   envelope.gain.exponentialRampToValueAtTime(0.0001, now + duration);
   filter.type = "lowpass";
-  filter.frequency.setValueAtTime(voice === "metal" ? 4700 : voice === "synth" ? 3900 : 3600, now);
-  filter.frequency.exponentialRampToValueAtTime(Math.max(760, frequency * 2.8), now + Math.min(0.28, duration * 0.7));
+  const voiceCutoff = voice === "metal" ? 4700 : voice === "synth" ? 3900 : 3600;
+  filter.frequency.setValueAtTime(voiceCutoff * (0.58 + velocity * 0.38), now);
+  filter.frequency.exponentialRampToValueAtTime(Math.max(760, frequency * (1.7 + velocity * 1.45)), now + Math.min(0.28, duration * 0.7));
   filter.Q.value = voice === "metal" ? 1.8 : 0.65;
   shaper.curve = voice === "metal" ? createDistortionCurve(78) : null;
   shaper.oversample = "4x";
@@ -476,7 +499,7 @@ function stopRecording() {
 function scheduleLoopCycle() {
   if (!loopPlaying) return;
   loopEventTimers = recordedNotes.map((note) => window.setTimeout(() => {
-    if (loopPlaying) playNote(note.frequency, note.voice, true);
+    if (loopPlaying) playNote(note.frequency, note.voice, true, note.velocity ?? 1);
   }, note.at));
   loopCycleTimer = window.setTimeout(() => {
     loopEventTimers = [];
@@ -537,7 +560,7 @@ function makeString(start, end) {
     showHint("ONE STRING PER SECOND · RELEASE BOTH HANDS", "⌁", 1600);
     return;
   }
-  strings.push({ id: nextStringId++, start: { ...start }, end: { ...end }, noteCount: 5, lastPlayedAt: 0 });
+  strings.push({ id: nextStringId++, start: { ...start }, end: { ...end }, noteCount: 5, sectionVoices: Array(5).fill(activeVoice), lastPlayedAt: 0 });
   lastStringCreatedAt = now;
   pairCreateArmed = false;
   creationHintShown = false;
@@ -623,6 +646,14 @@ function beginOneHandPinch(hand, now, moveMode) {
   }
   const hit = nearestString(hand.index);
   if (!hit) return;
+  if (voicePaintMode && !moveMode) {
+    const section = Math.min(4, Math.floor(hit.t * 5));
+    hit.string.sectionVoices ||= Array(5).fill(hit.string.voice || "guitar");
+    hit.string.sectionVoices[section] = activeVoice;
+    const note = getPitch(Math.hypot(hit.string.end.x - hit.string.start.x, hit.string.end.y - hit.string.start.y) / Math.hypot(window.innerWidth, window.innerHeight), section).label;
+    showHint(`${note} · ${voiceNames[activeVoice]} ASSIGNED`, voiceMarks[activeVoice], 1500);
+    return;
+  }
   if (moveMode) {
     drag = { id: hit.string.id, handId: hand.id, mode: "move", previous: { ...hand.index }, original: { start: { ...hit.string.start }, end: { ...hit.string.end } } };
     trashTarget.classList.add("is-visible");
@@ -678,22 +709,43 @@ function finishOneHandPinch(hand) {
   }
 }
 
+function stringCrossing(previous, current, start, end) {
+  const movement = { x: current.x - previous.x, y: current.y - previous.y };
+  const stringDirection = { x: end.x - start.x, y: end.y - start.y };
+  const cross = (a, b) => a.x * b.y - a.y * b.x;
+  const denominator = cross(movement, stringDirection);
+  if (Math.abs(denominator) > 0.0001) {
+    const fromPrevious = { x: start.x - previous.x, y: start.y - previous.y };
+    const movementT = cross(fromPrevious, stringDirection) / denominator;
+    const stringT = cross(fromPrevious, movement) / denominator;
+    if (movementT >= 0 && movementT <= 1 && stringT >= 0 && stringT <= 1) return stringT;
+  }
+  return null;
+}
+
 function maybePluck(hand, now) {
   if (!hand.previousIndex || hand.pinched) return;
   const distanceMoved = Math.hypot(hand.index.x - hand.previousIndex.x, hand.index.y - hand.previousIndex.y);
-  if (distanceMoved < 9) return;
+  if (distanceMoved < 2) return;
+  const elapsed = Math.max(16, now - (hand.previousIndexAt || now));
+  const speed = distanceMoved * 1000 / elapsed;
+  const velocity = Math.max(0.42, Math.min(1.35, 0.46 + speed / 1650));
   for (const string of strings) {
     const pointHit = pointSegmentDistance(hand.index, string.start, string.end);
     const previousDistance = pointSegmentDistance(hand.previousIndex, string.start, string.end).distance;
-    const crossed = pointHit.distance < 25 || (pointHit.distance < 42 && previousDistance < 42 && pointHit.distance < previousDistance);
-    if (crossed && now - string.lastPlayedAt > 115) {
+    const crossingT = stringCrossing(hand.previousIndex, hand.index, string.start, string.end);
+    const approachedString = pointHit.distance < 27 && previousDistance > pointHit.distance + 0.6;
+    if ((crossingT !== null || approachedString) && now - string.lastPlayedAt > 115) {
       const length = Math.hypot(string.end.x - string.start.x, string.end.y - string.start.y) / Math.hypot(window.innerWidth, window.innerHeight);
-      const noteSection = Math.min(4, Math.floor(pointHit.t * 5));
-      playNote(getPitch(length, noteSection).hz);
+      const sectionPosition = crossingT === null ? pointHit.t : crossingT;
+      const noteSection = Math.min(4, Math.floor(sectionPosition * 5));
+      const voice = string.sectionVoices?.[noteSection] || string.voice || activeVoice;
+      playNote(getPitch(length, noteSection).hz, voice, false, velocity);
       string.lastPlayedAt = now;
       string.pluckUntil = now + 360;
       string.pluckStartedAt = now;
       string.pluckSection = noteSection;
+      string.pluckVelocity = velocity;
       break;
     }
   }
@@ -701,6 +753,10 @@ function maybePluck(hand, now) {
 
 function updateGestureState(currentHands, now) {
   trackedHands = currentHands;
+  for (const hand of currentHands) {
+    hand.previousIndexAt = hand.indexAt ?? now;
+    hand.indexAt = now;
+  }
   if (currentHands[0]) {
     gestureCursor.style.left = `${currentHands[0].index.x}px`;
     gestureCursor.style.top = `${currentHands[0].index.y}px`;
@@ -835,12 +891,13 @@ function drawString(string, now, draftLine = false) {
   const { start, end } = string;
   const length = Math.hypot(end.x - start.x, end.y - start.y) / Math.hypot(window.innerWidth, window.innerHeight);
   const plucked = (string.pluckUntil || 0) > now;
+  const pluckIntensity = Math.max(0.42, Math.min(1.35, string.pluckVelocity || 0.75));
   context.save();
   context.lineCap = "round";
   context.shadowColor = "rgba(255,255,255,.86)";
-  context.shadowBlur = plucked ? 22 : draftLine ? 10 : 8;
+  context.shadowBlur = plucked ? 16 + pluckIntensity * 8 : draftLine ? 10 : 8;
   context.strokeStyle = draftLine ? "rgba(255,255,255,.62)" : plucked ? "#fff" : "rgba(255,255,255,.9)";
-  context.lineWidth = plucked ? 2.1 : draftLine ? 1.35 : 1.5;
+  context.lineWidth = plucked ? 1.5 + pluckIntensity * 0.55 : draftLine ? 1.35 : 1.5;
   context.setLineDash(draftLine ? [5, 6] : []);
   context.beginPath();
   context.moveTo(start.x, start.y);
@@ -852,7 +909,7 @@ function drawString(string, now, draftLine = false) {
     const pixelLength = Math.hypot(dx, dy) || 1;
     const normal = { x: -dy / pixelLength, y: dx / pixelLength };
     const elapsed = now - (string.pluckStartedAt || now);
-    const amplitude = 5 * Math.max(0, 1 - elapsed / 360);
+    const amplitude = (2 + pluckIntensity * 4) * Math.max(0, 1 - elapsed / 360);
     context.beginPath();
     for (let step = 0; step <= 42; step += 1) {
       const t = step / 42;
@@ -900,7 +957,9 @@ function drawString(string, now, draftLine = false) {
       const x = start.x + dx * t;
       const y = start.y + dy * t;
       const sectionNote = getPitch(length, section).label;
-      const width = context.measureText(sectionNote).width + 8;
+      const sectionVoice = string.sectionVoices?.[section] || string.voice || "guitar";
+      const sectionLabel = `${sectionNote} ${voiceMarks[sectionVoice] || voiceMarks.guitar}`;
+      const width = context.measureText(sectionLabel).width + 8;
       const labelX = x + normal.x * 11;
       const labelY = y + normal.y * 11;
       const active = plucked && string.pluckSection === section;
@@ -911,8 +970,8 @@ function drawString(string, now, draftLine = false) {
       context.strokeStyle = active ? "rgba(215,197,165,.6)" : "rgba(255,255,255,.16)";
       context.lineWidth = 0.7;
       context.stroke();
-      context.fillStyle = active ? "#f0dfbd" : "rgba(255,255,255,.91)";
-      context.fillText(sectionNote, labelX, labelY);
+      context.fillStyle = active ? "#f0dfbd" : sectionVoice === "synth" ? "#d7c5a5" : sectionVoice === "metal" ? "#e4a39b" : "rgba(255,255,255,.91)";
+      context.fillText(sectionLabel, labelX, labelY);
     }
   }
   context.restore();
@@ -935,7 +994,7 @@ function drawFrame(now) {
       const pinchRatio = Math.hypot(landmarks[4].x - landmarks[8].x, landmarks[4].y - landmarks[8].y) / palmWidth(landmarks);
       const pinchLimit = sensitivity;
       const pinched = prior.pinched ? pinchRatio < pinchLimit * 1.34 : pinchRatio < pinchLimit;
-      return { id, index: indexPoint, pinchRatio, pinched, openPalm: isOpenPalm(landmarks), closedFist: isClosedFist(landmarks), wasPinched: prior.wasPinched || false, previousIndex: prior.index, uiTarget: prior.uiTarget || null, pendingGrab: prior.pendingGrab || null };
+      return { id, index: indexPoint, indexAt: prior.indexAt, pinchRatio, pinched, openPalm: isOpenPalm(landmarks), closedFist: isClosedFist(landmarks), wasPinched: prior.wasPinched || false, previousIndex: prior.index, uiTarget: prior.uiTarget || null, pendingGrab: prior.pendingGrab || null };
     });
     updateGestureState(next, now);
   } else {
@@ -1062,4 +1121,5 @@ scaleLabel.textContent = scaleModes[activeScaleIndex].label;
 updateSensitivityUI();
 updateToneUI();
 updateRecordingUI();
+updateVoicePaintUI();
 

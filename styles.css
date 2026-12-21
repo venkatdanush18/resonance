@@ -60,6 +60,10 @@ button { color: inherit; font: inherit; }
 .deck-heading { display: flex; align-items: center; justify-content: space-between; margin: 0 2px 10px; }
 .eyebrow { color: rgba(255,255,255,.75); font-size: 8px; }
 .deck-note { color: rgba(255,255,255,.39); font-size: 7px; letter-spacing: .1em; }
+.voice-paint-button { padding: 0; border: 0; background: transparent; cursor: pointer; font-family: var(--mono); transition: color .2s ease; }
+.voice-paint-button:hover { color: rgba(255,255,255,.8); }
+.voice-paint-button.is-painting { color: var(--accent); }
+.voice-paint-button:focus-visible { outline: 1px solid var(--accent); outline-offset: 4px; border-radius: 2px; }
 .voice-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
 .voice-chip { position: relative; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 7px; min-width: 0; padding: 10px 9px; border: 1px solid transparent; border-radius: 8px; background: rgba(255,255,255,.045); color: rgba(255,255,255,.58); cursor: pointer; text-align: left; transition: .2s ease; }
 .voice-chip:hover, .voice-chip.is-hovered { border-color: rgba(255,255,255,.29); background: rgba(255,255,255,.1); color: white; }

@@ -12,6 +12,7 @@ ICON_PNG="$PROJECT_ROOT/dist/Resonance.png"
 rm -rf "$DESKTOP_APP_DIR"
 mkdir -p "$MACOS_DIR" "$APP_FILES_DIR"
 cp "$PROJECT_ROOT/app.js" "$PROJECT_ROOT/index.html" "$PROJECT_ROOT/styles.css" \
+  "$PROJECT_ROOT/guitar-renderer.js" \
   "$PROJECT_ROOT/server.mjs" "$PROJECT_ROOT/favicon.svg" "$PROJECT_ROOT/resonance-mark.svg" \
   "$PROJECT_ROOT/LICENSE" \
   "$APP_FILES_DIR/"

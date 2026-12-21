@@ -2,6 +2,12 @@ const video = document.querySelector("#camera");
 const canvas = document.querySelector("#string-layer");
 const context = canvas.getContext("2d");
 const startButton = document.querySelector("#start-button");
+const guitarModeButton = document.querySelector("#guitar-mode-button");
+const modeStartButtons = [startButton, guitarModeButton];
+const guitarCanvas = document.querySelector("#guitar-hologram");
+const guitarHud = document.querySelector("#guitar-hud");
+const guitarNoteCopy = document.querySelector("#guitar-note-copy");
+const guitarFretCopy = document.querySelector("#guitar-fret-copy");
 const launchScreen = document.querySelector("#launch-screen");
 const permissionError = document.querySelector("#permission-error");
 const sessionState = document.querySelector("#session-state");
@@ -53,6 +59,11 @@ let masterGain;
 let analyser;
 let roomGain;
 let microphoneStream;
+let guitarHologram;
+let activeMode = "air-strings";
+let guitarFrets = Array(6).fill(0);
+let guitarStringLastPlayedAt = Array(6).fill(0);
+let guitarLastNote = "OPEN STRINGS";
 let activeVoice = "guitar";
 let voicePaintMode = false;
 let activeScaleIndex = 0;
@@ -74,6 +85,8 @@ let loopPlaying = false;
 let loopCycleTimer = null;
 let loopEventTimers = [];
 const tone = { amp: 0.68, sustain: 1, room: 0.18, vibrato: 0.42 };
+const guitarTuning = [82.4069, 110, 146.832, 195.998, 246.942, 329.628];
+const guitarStringNames = ["LOW E", "A", "D", "G", "B", "HIGH E"];
 let lastClapAt = 0;
 let lastInstrumentAt = 0;
 let noiseFloor = 0.009;
@@ -390,6 +403,25 @@ function createRoomImpulse() {
   return impulse;
 }
 
+function createPluckedStringBuffer(frequency, seconds) {
+  const sampleRate = audioContext.sampleRate;
+  const period = Math.max(2, Math.round(sampleRate / frequency));
+  const frameCount = Math.max(period, Math.round(sampleRate * Math.min(2.2, seconds)));
+  const delayLine = new Float32Array(period);
+  const output = audioContext.createBuffer(1, frameCount, sampleRate);
+  const samples = output.getChannelData(0);
+  for (let index = 0; index < period; index += 1) delayLine[index] = Math.random() * 2 - 1;
+  let cursor = 0;
+  for (let frame = 0; frame < frameCount; frame += 1) {
+    const current = delayLine[cursor];
+    const next = delayLine[(cursor + 1) % period];
+    samples[frame] = current;
+    delayLine[cursor] = (current + next) * 0.498;
+    cursor = (cursor + 1) % period;
+  }
+  return output;
+}
+
 function playNote(frequency, voice = activeVoice, loopReplay = false, velocity = 1) {
   if (!audioContext || !masterGain) return;
   velocity = Math.max(0.42, Math.min(1.35, velocity));
@@ -401,8 +433,8 @@ function playNote(frequency, voice = activeVoice, loopReplay = false, velocity =
   const shaper = audioContext.createWaveShaper();
   const vibratoOscillator = audioContext.createOscillator();
   const vibratoDepth = audioContext.createGain();
-  const notes = voice === "metal" ? [0, -7, 7] : voice === "guitar" ? [0, 2] : [0];
-  const baseDuration = voice === "synth" ? 1.15 : voice === "metal" ? 0.72 : 0.58;
+  const notes = voice === "metal" ? [0, -7, 7] : [0];
+  const baseDuration = voice === "synth" ? 1.15 : voice === "metal" ? 0.72 : 1.4;
   const duration = baseDuration * tone.sustain;
   const peak = (voice === "metal" ? 0.3 : voice === "synth" ? 0.2 : 0.24) * velocity;
 
@@ -414,11 +446,11 @@ function playNote(frequency, voice = activeVoice, loopReplay = false, velocity =
   filter.frequency.setValueAtTime(voiceCutoff * (0.58 + velocity * 0.38), now);
   filter.frequency.exponentialRampToValueAtTime(Math.max(760, frequency * (1.7 + velocity * 1.45)), now + Math.min(0.28, duration * 0.7));
   filter.Q.value = voice === "metal" ? 1.8 : 0.65;
-  shaper.curve = voice === "metal" ? createDistortionCurve(78) : null;
+  shaper.curve = voice === "metal" ? createDistortionCurve(78) : voice === "guitar" ? createDistortionCurve(13) : null;
   shaper.oversample = "4x";
   vibratoOscillator.type = "sine";
   vibratoOscillator.frequency.value = voice === "synth" ? 5.1 : 4.6;
-  vibratoDepth.gain.value = tone.vibrato * (voice === "metal" ? 30 : 24);
+  vibratoDepth.gain.value = tone.vibrato * (voice === "guitar" ? 0.0022 : voice === "metal" ? 30 : 24);
   vibratoOscillator.connect(vibratoDepth);
   if (voice === "metal") {
     filter.connect(shaper).connect(envelope).connect(masterGain);
@@ -426,18 +458,27 @@ function playNote(frequency, voice = activeVoice, loopReplay = false, velocity =
     filter.connect(envelope).connect(masterGain);
   }
 
-  notes.forEach((detune, index) => {
-    const oscillator = audioContext.createOscillator();
-    const part = audioContext.createGain();
-    oscillator.type = voice === "synth" ? "sawtooth" : voice === "metal" ? "sawtooth" : index ? "sine" : "triangle";
-    oscillator.frequency.setValueAtTime(frequency * (index && voice === "guitar" ? 2 : 1), now);
-    oscillator.detune.value = detune;
-    part.gain.value = index && voice === "guitar" ? 0.2 : 1 / Math.sqrt(notes.length);
-    vibratoDepth.connect(oscillator.detune);
-    oscillator.connect(part).connect(filter);
-    oscillator.start(now);
-    oscillator.stop(now + duration + 0.04);
-  });
+  if (voice === "guitar") {
+    const pluck = audioContext.createBufferSource();
+    pluck.buffer = createPluckedStringBuffer(frequency, duration);
+    vibratoDepth.connect(pluck.playbackRate);
+    pluck.connect(filter);
+    pluck.start(now);
+    pluck.stop(now + duration + 0.04);
+  } else {
+    notes.forEach((detune) => {
+      const oscillator = audioContext.createOscillator();
+      const part = audioContext.createGain();
+      oscillator.type = "sawtooth";
+      oscillator.frequency.setValueAtTime(frequency, now);
+      oscillator.detune.value = detune;
+      part.gain.value = 1 / Math.sqrt(notes.length);
+      vibratoDepth.connect(oscillator.detune);
+      oscillator.connect(part).connect(filter);
+      oscillator.start(now);
+      oscillator.stop(now + duration + 0.04);
+    });
+  }
   vibratoOscillator.start(now);
   vibratoOscillator.stop(now + duration + 0.04);
 }
@@ -709,7 +750,7 @@ function finishOneHandPinch(hand) {
   }
 }
 
-function stringCrossing(previous, current, start, end) {
+function segmentCrossing(previous, current, start, end) {
   const movement = { x: current.x - previous.x, y: current.y - previous.y };
   const stringDirection = { x: end.x - start.x, y: end.y - start.y };
   const cross = (a, b) => a.x * b.y - a.y * b.x;
@@ -718,9 +759,13 @@ function stringCrossing(previous, current, start, end) {
     const fromPrevious = { x: start.x - previous.x, y: start.y - previous.y };
     const movementT = cross(fromPrevious, stringDirection) / denominator;
     const stringT = cross(fromPrevious, movement) / denominator;
-    if (movementT >= 0 && movementT <= 1 && stringT >= 0 && stringT <= 1) return stringT;
+    if (movementT >= 0 && movementT <= 1 && stringT >= 0 && stringT <= 1) return { movementT, stringT };
   }
   return null;
+}
+
+function stringCrossing(previous, current, start, end) {
+  return segmentCrossing(previous, current, start, end)?.stringT ?? null;
 }
 
 function maybePluck(hand, now) {
@@ -751,6 +796,63 @@ function maybePluck(hand, now) {
   }
 }
 
+function fretForPosition(position) {
+  const clamped = Math.max(0, Math.min(0.67, position));
+  if (clamped < 0.025) return 0;
+  return Math.max(0, Math.min(17, Math.round(-12 * Math.log2(1 - clamped))));
+}
+
+function guitarNoteName(frequency) {
+  const midi = Math.round(69 + 12 * Math.log2(frequency / 440));
+  return `${pitchNames[(midi % 12 + 12) % 12]}${Math.floor(midi / 12) - 1}`;
+}
+
+function updateGuitarModeGestures(currentHands, now) {
+  if (!guitarHologram) return;
+  const stringSegments = guitarHologram.getStringSegments();
+  const frets = Array(6).fill(0);
+  for (const hand of currentHands) {
+    for (const finger of hand.fingertips || []) {
+      let nearest = null;
+      stringSegments.forEach((segment, stringIndex) => {
+        const hit = pointSegmentDistance(finger, segment.start, segment.end);
+        if (hit.t <= 0.67 && (!nearest || hit.distance < nearest.distance)) nearest = { ...hit, stringIndex };
+      });
+      if (nearest && nearest.distance < 34) frets[nearest.stringIndex] = Math.max(frets[nearest.stringIndex], fretForPosition(nearest.t));
+    }
+  }
+  guitarFrets = frets;
+  updateGuitarHud(frets);
+
+  const strums = [];
+  for (const hand of currentHands) {
+    if (hand.pinched || !hand.previousIndex) continue;
+    const distanceMoved = Math.hypot(hand.index.x - hand.previousIndex.x, hand.index.y - hand.previousIndex.y);
+    if (distanceMoved < 3) continue;
+    const elapsed = Math.max(16, now - (hand.previousIndexAt || now));
+    const velocity = Math.max(0.42, Math.min(1.35, 0.46 + (distanceMoved * 1000 / elapsed) / 1650));
+    stringSegments.forEach((segment, stringIndex) => {
+      const crossing = segmentCrossing(hand.previousIndex, hand.index, segment.start, segment.end);
+      const currentHit = pointSegmentDistance(hand.index, segment.start, segment.end);
+      const previousDistance = pointSegmentDistance(hand.previousIndex, segment.start, segment.end).distance;
+      const crossingInStrumZone = crossing && crossing.stringT >= 0.5;
+      const sweptClose = currentHit.distance < 23 && currentHit.t >= 0.5 && previousDistance > currentHit.distance + 1;
+      if ((crossingInStrumZone || sweptClose) && now - guitarStringLastPlayedAt[stringIndex] > 100) {
+        strums.push({ stringIndex, movementT: crossingInStrumZone ? crossing.movementT : 0.5, velocity });
+        guitarStringLastPlayedAt[stringIndex] = now;
+      }
+    });
+  }
+
+  strums.sort((a, b) => a.movementT - b.movementT);
+  strums.forEach(({ stringIndex, velocity }, order) => {
+    const frequency = guitarTuning[stringIndex] * 2 ** (frets[stringIndex] / 12);
+    window.setTimeout(() => playNote(frequency, "guitar", false, velocity), order * 13);
+    guitarLastNote = `${guitarStringNames[stringIndex]} · ${guitarNoteName(frequency)} · FRET ${frets[stringIndex]}`;
+  });
+  if (strums.length) guitarNoteCopy.textContent = guitarLastNote;
+}
+
 function updateGestureState(currentHands, now) {
   trackedHands = currentHands;
   for (const hand of currentHands) {
@@ -774,6 +876,11 @@ function updateGestureState(currentHands, now) {
       hand.previousIndex = { ...hand.index };
       hand.wasPinched = hand.pinched;
     }
+    return;
+  }
+
+  if (activeMode === "guitar") {
+    updateGuitarModeGestures(currentHands, now);
     return;
   }
 
@@ -979,6 +1086,7 @@ function drawString(string, now, draftLine = false) {
 
 function drawFrame(now) {
   context.clearRect(0, 0, window.innerWidth, window.innerHeight);
+  if (guitarHologram) guitarHologram.render(now);
   for (const string of strings) drawString(string, now);
   if (draft) drawString(draft, now, true);
   if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && landmarker) {
@@ -991,10 +1099,13 @@ function drawFrame(now) {
       const prior = previous.get(id) || {};
       const rawIndex = pointFromLandmark(landmarks[8]);
       const indexPoint = smoothPoint(prior.index, rawIndex);
+      const fingertips = [8, 12, 16, 20].map((landmarkIndex, fingerIndex) => {
+        return smoothPoint(prior.fingertips?.[fingerIndex], pointFromLandmark(landmarks[landmarkIndex]));
+      });
       const pinchRatio = Math.hypot(landmarks[4].x - landmarks[8].x, landmarks[4].y - landmarks[8].y) / palmWidth(landmarks);
       const pinchLimit = sensitivity;
       const pinched = prior.pinched ? pinchRatio < pinchLimit * 1.34 : pinchRatio < pinchLimit;
-      return { id, index: indexPoint, indexAt: prior.indexAt, pinchRatio, pinched, openPalm: isOpenPalm(landmarks), closedFist: isClosedFist(landmarks), wasPinched: prior.wasPinched || false, previousIndex: prior.index, uiTarget: prior.uiTarget || null, pendingGrab: prior.pendingGrab || null };
+      return { id, index: indexPoint, indexAt: prior.indexAt, fingertips, pinchRatio, pinched, openPalm: isOpenPalm(landmarks), closedFist: isClosedFist(landmarks), wasPinched: prior.wasPinched || false, previousIndex: prior.index, uiTarget: prior.uiTarget || null, pendingGrab: prior.pendingGrab || null };
     });
     updateGestureState(next, now);
   } else {
@@ -1042,7 +1153,7 @@ function startClapDetection(stream) {
     }
     const rms = Math.sqrt(total / samples.length);
     const transient = rms > Math.max(0.075, noiseFloor * 3.6) && rms > previousRms * 1.65 && peak > 0.15;
-    if (transient && performance.now() - lastClapAt > 850 && performance.now() - lastInstrumentAt > 500) {
+    if (activeMode === "air-strings" && transient && performance.now() - lastClapAt > 850 && performance.now() - lastInstrumentAt > 500) {
       lastClapAt = performance.now();
       setMusicActive(!musicActive);
       micCopy.textContent = musicActive ? "CLAP TO PAUSE MUSIC MODE" : "MIC LISTENING FOR A CLAP";
@@ -1054,13 +1165,30 @@ function startClapDetection(stream) {
   requestAnimationFrame(monitor);
 }
 
-async function startStage() {
-  startButton.disabled = true;
-  startButton.querySelector("span").textContent = "OPENING CAMERA…";
+async function initializeGuitarMode() {
+  const module = await import("./guitar-renderer.js");
+  guitarHologram = await module.createGuitarHologram(guitarCanvas);
+  guitarCanvas.classList.add("is-visible");
+}
+
+function updateGuitarHud(frets = guitarFrets) {
+  guitarNoteCopy.textContent = guitarLastNote;
+  const heldNotes = frets.map((fret, index) => fret > 0 ? `${guitarStringNames[index]} ${fret}` : "").filter(Boolean);
+  guitarFretCopy.textContent = heldNotes.length
+    ? `FRETTED · ${heldNotes.join(" · ")}`
+    : "FRET THE NECK · SWIPE TO STRUM";
+}
+
+async function startStage(mode = "air-strings", sourceButton = startButton) {
+  activeMode = mode;
+  modeStartButtons.forEach((button) => {
+    button.disabled = true;
+    button.querySelector("[data-start-label]").textContent = button === sourceButton ? "OPENING CAMERA…" : button === guitarModeButton ? "GUITAR MODE" : "OPEN AIR STRINGS";
+  });
   permissionError.textContent = "";
   try {
     microphoneStream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: true },
+      audio: mode === "air-strings" ? { echoCancellation: true, noiseSuppression: false, autoGainControl: true } : false,
       video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 60 } },
     });
     video.srcObject = microphoneStream;
@@ -1077,17 +1205,38 @@ async function startStage() {
     masterGain.connect(dryGain).connect(audioContext.destination);
     masterGain.connect(convolver).connect(roomGain).connect(audioContext.destination);
     await audioContext.resume();
-    startClapDetection(microphoneStream);
+    if (mode === "air-strings") startClapDetection(microphoneStream);
     video.classList.add("is-live");
     launchScreen.classList.add("is-dismissed");
+    document.body.classList.toggle("is-guitar-mode", mode === "guitar");
+    guitarCanvas.classList.toggle("is-visible", mode === "guitar" && Boolean(guitarHologram));
+    guitarHud.classList.toggle("is-visible", mode === "guitar");
+    controlDeck.classList.toggle("is-guitar-mode", mode === "guitar");
     controlDeck.classList.add("is-visible");
-    centerMessage.classList.add("is-visible");
+    musicActive = mode === "guitar";
+    centerMessage.classList.toggle("is-visible", mode === "air-strings" && strings.length === 0);
+    if (mode === "guitar") {
+      guitarFrets = Array(6).fill(0);
+      guitarStringLastPlayedAt = Array(6).fill(0);
+      guitarLastNote = "OPEN STRINGS";
+      updateGuitarHud();
+      micCopy.textContent = "FRET THE NECK · STRUM TO PLAY";
+    } else {
+      micCopy.textContent = "MIC LISTENING FOR A CLAP";
+    }
     setSessionLabel("LOADING HAND TRACKING");
-    showHint("CLAP TO STEP INTO MUSIC MODE", "⌁", 0);
+    showHint(mode === "guitar" ? "FRET THE NECK · STRUM ACROSS STRINGS" : "CLAP TO STEP INTO MUSIC MODE", mode === "guitar" ? "ϟ" : "⌁", 0);
     requestAnimationFrame(drawFrame);
+    if (mode === "guitar") {
+      initializeGuitarMode().catch((error) => {
+        console.error("Could not create the Guitar Mode hologram", error);
+        setSessionLabel("3D RENDERER UNAVAILABLE");
+        showHint("CHECK YOUR INTERNET CONNECTION TO LOAD THE HOLOGRAM", "!", 0);
+      });
+    }
     try {
       await loadHandTracker();
-      setSessionLabel("CLAP TO PLAY", "is-ready");
+      setSessionLabel(mode === "guitar" ? "GUITAR MODE" : "CLAP TO PLAY", mode === "guitar" ? "is-playing" : "is-ready");
       calibrationButton.disabled = false;
       calibrationButton.classList.add("is-visible");
       scaleLabel.textContent = scaleModes[activeScaleIndex].label;
@@ -1105,12 +1254,15 @@ async function startStage() {
     permissionError.textContent = permissionDenied
       ? "Camera and microphone access are needed. Allow them in Chrome, then try again."
       : "Could not open the camera. Check that it is connected and not being used by another app.";
-    startButton.disabled = false;
-    startButton.querySelector("span").textContent = "TRY AGAIN";
+    modeStartButtons.forEach((button) => {
+      button.disabled = false;
+      button.querySelector("[data-start-label]").textContent = button === sourceButton ? "TRY AGAIN" : button === guitarModeButton ? "GUITAR MODE" : "OPEN AIR STRINGS";
+    });
   }
 }
 
-startButton.addEventListener("click", startStage);
+startButton.addEventListener("click", () => startStage("air-strings", startButton));
+guitarModeButton.addEventListener("click", () => startStage("guitar", guitarModeButton));
 window.addEventListener("resize", resizeCanvas);
 window.addEventListener("keydown", (event) => {
   if (event.key === "Escape") closeGuide();

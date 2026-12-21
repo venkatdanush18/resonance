@@ -1,6 +1,6 @@
 # Resonance
 
-Resonance is a full-screen, camera-based gesture synth. Draw strings between two pinched hands, pluck them with a swipe, move them by pinching, and change the voice by pinching a sound chip.
+Resonance is a full-screen, camera-based gesture instrument. Draw and pluck air strings, or choose Guitar Mode for a cyan 3D electric guitar that you fret and strum with your hands.
 
 ## License
 
@@ -14,7 +14,7 @@ Use Node.js 18 or newer and Chrome:
 npm start
 ```
 
-Open [http://localhost:4173](http://localhost:4173), allow camera and microphone access, and clap to enter or pause music mode. Hand tracking loads from MediaPipe's CDN the first time the page opens, so the browser needs an internet connection for that step.
+Open [http://localhost:4173](http://localhost:4173). Air Strings uses a camera and microphone for clap mode; Guitar Mode uses the camera and audio output. Hand tracking and the Guitar Mode 3D renderer load from public CDNs, so Chrome needs an internet connection when those modes load.
 
 ## macOS desktop app
 
@@ -22,6 +22,7 @@ Run `bash desktop-app/build-app.sh` to package the current project as `dist/Reso
 
 ## Gestures
 
+- Choose Guitar Mode on the home screen to open the holographic electric guitar. Place one hand along the neck to fret notes; swipe the other across the six strings to play. The guitar uses standard E–A–D–G–B–E tuning and responds to swipe speed.
 - Clap to enter or pause music mode.
 - Pinch with both hands, stretch them apart, and release to add a string. A single pinch never creates a string. A longer string has a lower base note.
 - Swipe across one of the five sections on a string to play its note. Faster swipes sound louder and brighter, and make the string shimmer more strongly.

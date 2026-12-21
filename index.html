@@ -18,6 +18,7 @@
     <main class="stage" aria-label="Resonance gesture synth">
       <video id="camera" class="camera" autoplay muted playsinline aria-label="Mirrored live camera view"></video>
       <canvas id="string-layer" class="string-layer" aria-hidden="true"></canvas>
+      <canvas id="guitar-hologram" class="guitar-hologram" aria-label="Cyan holographic electric guitar"></canvas>
       <div class="shade" aria-hidden="true"></div>
       <div class="grain" aria-hidden="true"></div>
 
@@ -54,6 +55,12 @@
       </aside>
 
       <div class="gesture-cursor" id="gesture-cursor" aria-hidden="true"><span></span></div>
+
+      <aside class="guitar-hud" id="guitar-hud" aria-live="polite">
+        <span class="guitar-hud-eyebrow">GUITAR MODE · LIVE</span>
+        <strong id="guitar-note-copy">OPEN STRINGS</strong>
+        <span id="guitar-fret-copy">FRET THE NECK · SWIPE TO STRUM</span>
+      </aside>
 
       <footer class="control-deck">
         <div class="deck-heading">
@@ -97,9 +104,12 @@
           <img class="launch-brand-mark" src="/resonance-mark.svg" alt="" />
           <span class="launch-label">A CAMERA BECOMES AN INSTRUMENT</span>
           <h2>Make a little<br />noise in the <em>air.</em></h2>
-          <p>Two hands. A few invisible strings.<br />One very visible good time.</p>
-          <button class="start-button" id="start-button" type="button"><span>OPEN THE STAGE</span><b aria-hidden="true">↗</b></button>
-          <div class="launch-foot"><span>CAMERA + MICROPHONE NEEDED</span><span>·</span><span>BEST IN CHROME</span></div>
+          <p>Pick an instrument. The camera stage opens ready to play.</p>
+          <div class="mode-launch-actions">
+            <button class="start-button" id="start-button" type="button"><span class="mode-button-copy"><strong data-start-label>OPEN AIR STRINGS</strong><small>Draw five-note strings between your hands</small></span><b aria-hidden="true">↗</b></button>
+            <button class="start-button guitar-mode-choice" id="guitar-mode-button" type="button"><span class="mode-button-copy"><strong data-start-label>GUITAR MODE</strong><small>Fret and strum a cyan 3D electric guitar</small></span><b aria-hidden="true">↗</b></button>
+          </div>
+          <div class="launch-foot"><span>CAMERA NEEDED · MIC FOR AIR STRINGS</span><span>·</span><span>BEST IN CHROME</span></div>
           <p class="permission-error" id="permission-error" role="status"></p>
         </div>
       </div>
@@ -118,6 +128,7 @@
             <li><b>Throw it away</b><span>Without an open palm, hold a one-hand pinch on a string for one second and drag it to the bin.</span></li>
             <li><b>Clear every string</b><span>Show two fists and hold them for two seconds.</span></li>
             <li><b>Choose a voice</b><span>Pinch guitar, synth, or metal.</span></li>
+            <li><b>Play Guitar Mode</b><span>Fret the cyan guitar neck with one hand and swipe the other across its strings. It follows standard E–A–D–G–B–E tuning.</span></li>
             <li><b>Choose a scale</b><span>Cycle through A minor, C major, pentatonic, and free.</span></li>
             <li><b>Record a loop</b><span>Pinch REC, play notes, pinch STOP, then LOOP.</span></li>
             <li><b>Tune the feel</b><span>Calibrate your hands. Adjust pinch sensitivity, amp, sustain, room, and vibrato.</span></li>

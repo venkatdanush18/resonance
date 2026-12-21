@@ -1,0 +1,38 @@
+# Resonance
+
+Resonance is a full-screen, camera-based gesture synth. Draw strings between two pinched hands, pluck them with a swipe, move them by pinching, and change the voice by pinching a sound chip.
+
+## License
+
+Resonance uses the custom Venkat's Tech Open Source License v1.0 in `LICENSE`. It grants broad permission to use, modify, and redistribute the software while preserving the notice. It is a custom license and has not been reviewed or approved by the Open Source Initiative.
+
+## Run
+
+Use Node.js 18 or newer and Chrome:
+
+```sh
+npm start
+```
+
+Open [http://localhost:4173](http://localhost:4173), allow camera and microphone access, and clap to enter or pause music mode. Hand tracking loads from MediaPipe's CDN the first time the page opens, so the browser needs an internet connection for that step.
+
+## macOS desktop app
+
+Run `bash desktop-app/build-app.sh` to package the current project as `dist/Resonance.app`. The app starts its local Node server and opens the stage in a full-screen Chrome app window. Node.js 18 or newer and Google Chrome are required.
+
+## Gestures
+
+- Clap to enter or pause music mode.
+- Pinch with both hands, stretch them apart, and release to add a string. A single pinch never creates a string. A longer string has a lower base note.
+- Swipe across one of the five sections on a string to play its note.
+- To move a string, open one palm and pinch it with the other hand, then drag it to a new place.
+- To throw a string away, pinch it with one hand for one second, then drag it over the bin and release. Without the open-palm move gesture, releasing away from the bin restores it.
+- Show two fists for two seconds to clear all strings.
+- Pinch one of the floating voice chips to choose guitar, synth, or metal guitar.
+- Cycle the scale chip to snap notes to A minor, C major, A minor pentatonic, or free pitch.
+- Pinch REC, play notes, pinch STOP, and pinch LOOP to repeat the take while you play more notes.
+- Open Tone for amp, sustain, room reverb, and pinch sensitivity controls. Pinch sensitivity starts lower to avoid accidental string creation or selection.
+- Tone also has adjustable vibrato: it gently bends each plucked note, while the string visibly shimmers as it rings.
+- Use Tune Hands to calibrate the relaxed hand shape and a comfortable pinch.
+
+Hand landmarks are used for tracking but are not drawn on screen. The camera stream stays in the browser; the hand tracking library and model are loaded from their public CDNs.

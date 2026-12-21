@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#090b0d" />
+    <meta name="description" content="Resonance is a camera-driven gesture instrument. Draw, pluck, and shape sound in the air." />
+    <title>Resonance</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Manrope:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" />
+    <link rel="preconnect" href="https://storage.googleapis.com" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main class="stage" aria-label="Resonance gesture synth">
+      <video id="camera" class="camera" autoplay muted playsinline aria-label="Mirrored live camera view"></video>
+      <canvas id="string-layer" class="string-layer" aria-hidden="true"></canvas>
+      <div class="shade" aria-hidden="true"></div>
+      <div class="grain" aria-hidden="true"></div>
+
+      <header class="topbar">
+        <a class="brand" href="/" aria-label="Resonance home">
+          <img class="brand-mark" src="/resonance-mark.svg" alt="" />
+          <span class="brand-copy"><strong>RESONANCE</strong><small>GESTURE SYNTH</small></span>
+        </a>
+        <div class="session-state" id="session-state">
+          <span class="state-dot"></span>
+          <span id="session-label">CAMERA OFF</span>
+        </div>
+        <div class="top-right">
+          <span class="string-count"><span id="string-count">00</span> STRINGS</span>
+          <button class="calibration-button" id="calibration-button" data-action="calibrate-open" type="button" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><circle cx="12" cy="12" r="3.2"></circle><path d="M12 1.8v3M12 19.2v3M1.8 12h3M19.2 12h3"></path></svg>
+            <span>TUNE HANDS</span>
+          </button>
+          <button class="icon-button" id="help-button" type="button" aria-label="Show gesture guide" title="Gesture guide">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M9.7 9a2.4 2.4 0 1 1 4.1 1.7c-1.1 1-1.8 1.3-1.8 3"></path><path d="M12 17.2h.01"></path></svg>
+          </button>
+        </div>
+      </header>
+
+      <section class="center-message" id="center-message" aria-live="polite">
+        <div class="message-kicker"><span></span> A LITTLE SPACE TO PLAY</div>
+        <h1>Play the<br /><em>air.</em></h1>
+        <p>Pinch both hands and stretch a string.<br />Five notes live along every line.</p>
+      </section>
+
+      <aside class="gesture-hint" id="gesture-hint" aria-live="polite">
+        <span class="hint-symbol" id="hint-symbol">⌁</span>
+        <span id="hint-copy">CLAP TO STEP INTO MUSIC MODE</span>
+      </aside>
+
+      <div class="gesture-cursor" id="gesture-cursor" aria-hidden="true"><span></span></div>
+
+      <footer class="control-deck">
+        <div class="deck-heading">
+          <span class="eyebrow">VOICE</span>
+          <span class="deck-note">PINCH TO CHANGE</span>
+        </div>
+        <div class="voice-list" role="group" aria-label="Instrument sound">
+          <button class="voice-chip is-selected" type="button" data-voice="guitar" aria-pressed="true">
+            <span class="voice-number">01</span><span class="voice-name">Guitar</span><span class="voice-wave" aria-hidden="true">∿</span>
+          </button>
+          <button class="voice-chip" type="button" data-voice="synth" aria-pressed="false">
+            <span class="voice-number">02</span><span class="voice-name">Synth</span><span class="voice-wave" aria-hidden="true">⌁</span>
+          </button>
+          <button class="voice-chip" type="button" data-voice="metal" aria-pressed="false">
+            <span class="voice-number">03</span><span class="voice-name">Metal</span><span class="voice-wave" aria-hidden="true">ϟ</span>
+          </button>
+        </div>
+        <div class="sound-tools" role="group" aria-label="Performance tools">
+          <button class="tool-button scale-button" id="scale-button" data-action="scale" type="button"><small>SCALE</small><span id="scale-label">A MINOR</span></button>
+          <button class="tool-button record-button" id="record-button" data-action="record" type="button"><span class="rec-dot"></span><span id="record-label">REC</span></button>
+          <button class="tool-button" id="loop-button" data-action="loop" type="button" disabled><span id="loop-label">LOOP</span></button>
+          <button class="tool-button" id="tone-button" data-action="tone" type="button" aria-expanded="false">TONE <span class="tool-chevron">⌄</span></button>
+        </div>
+        <div class="tone-controls" id="tone-controls" aria-hidden="true">
+          <div class="tone-row"><span class="tone-name">AMP</span><button type="button" data-tune="amp" data-step="-1" aria-label="Lower amp">−</button><span class="tone-value" id="amp-value">68%</span><button type="button" data-tune="amp" data-step="1" aria-label="Raise amp">+</button></div>
+          <div class="tone-row"><span class="tone-name">SUSTAIN</span><button type="button" data-tune="sustain" data-step="-1" aria-label="Shorter sustain">−</button><span class="tone-value" id="sustain-value">100%</span><button type="button" data-tune="sustain" data-step="1" aria-label="Longer sustain">+</button></div>
+          <div class="tone-row"><span class="tone-name">ROOM</span><button type="button" data-tune="room" data-step="-1" aria-label="Less room reverb">−</button><span class="tone-value" id="room-value">18%</span><button type="button" data-tune="room" data-step="1" aria-label="More room reverb">+</button></div>
+          <div class="tone-row"><span class="tone-name">VIBRATO</span><button type="button" data-tune="vibrato" data-step="-1" aria-label="Less vibrato">−</button><span class="tone-value" id="vibrato-value">42%</span><button type="button" data-tune="vibrato" data-step="1" aria-label="More vibrato">+</button></div>
+          <button class="clear-take" id="clear-take-button" data-action="clear-take" type="button">CLEAR RECORDED LOOP</button>
+        </div>
+        <div class="deck-foot"><span class="mic-indicator"></span><span id="mic-copy">MIC LISTENING FOR A CLAP</span><span class="sensitivity-tag" id="sensitivity-copy">PINCH 36%</span><button class="sensitivity-step" type="button" data-tune="sensitivity" data-step="-1" aria-label="Lower pinch sensitivity">−</button><button class="sensitivity-step" type="button" data-tune="sensitivity" data-step="1" aria-label="Raise pinch sensitivity">+</button></div>
+      </footer>
+
+      <button class="trash-target" id="trash-target" type="button" aria-label="Throw a held string here to remove it">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"></path></svg>
+        <span>LET GO<br />TO CLEAR</span>
+      </button>
+
+      <div class="launch-screen" id="launch-screen">
+        <div class="launch-card">
+          <img class="launch-brand-mark" src="/resonance-mark.svg" alt="" />
+          <span class="launch-label">A CAMERA BECOMES AN INSTRUMENT</span>
+          <h2>Make a little<br />noise in the <em>air.</em></h2>
+          <p>Two hands. A few invisible strings.<br />One very visible good time.</p>
+          <button class="start-button" id="start-button" type="button"><span>OPEN THE STAGE</span><b aria-hidden="true">↗</b></button>
+          <div class="launch-foot"><span>CAMERA + MICROPHONE NEEDED</span><span>·</span><span>BEST IN CHROME</span></div>
+          <p class="permission-error" id="permission-error" role="status"></p>
+        </div>
+      </div>
+
+      <div class="guide-panel" id="guide-panel" aria-hidden="true">
+        <div class="guide-inner">
+          <button class="guide-close" id="guide-close" type="button" aria-label="Close gesture guide">×</button>
+          <span class="eyebrow">THE SHORT VERSION</span>
+          <h2>Play it<br /><em>by feel.</em></h2>
+          <ol>
+            <li><b>Clap</b><span>Enter or pause the music stage.</span></li>
+            <li><b>Pinch both hands</b><span>Only two pinches create a string. Make one per second and release both hands before the next.</span></li>
+            <li><b>Play five notes</b><span>Swipe across different sections. Each pluck adds a visible vibration and pitch vibrato.</span></li>
+            <li><b>Move a string</b><span>Open one palm, pinch a string with the other hand, then move it.</span></li>
+            <li><b>Throw it away</b><span>Without an open palm, hold a one-hand pinch on a string for one second and drag it to the bin.</span></li>
+            <li><b>Clear every string</b><span>Show two fists and hold them for two seconds.</span></li>
+            <li><b>Choose a voice</b><span>Pinch guitar, synth, or metal.</span></li>
+            <li><b>Choose a scale</b><span>Cycle through A minor, C major, pentatonic, and free.</span></li>
+            <li><b>Record a loop</b><span>Pinch REC, play notes, pinch STOP, then LOOP.</span></li>
+            <li><b>Tune the feel</b><span>Calibrate your hands. Adjust pinch sensitivity, amp, sustain, room, and vibrato.</span></li>
+          </ol>
+          <span class="guide-foot">NO LANDMARKS ON SCREEN · YOUR CAMERA STAYS HERE IN YOUR BROWSER</span>
+        </div>
+      </div>
+
+      <div class="calibration-panel" id="calibration-panel" aria-hidden="true">
+        <div class="calibration-card">
+          <button class="guide-close" id="calibration-close" type="button" aria-label="Close calibration">×</button>
+          <span class="eyebrow">PERSONAL HAND TUNING</span>
+          <h2>Make it<br /><em>feel right.</em></h2>
+          <p class="calibration-copy" id="calibration-copy">Hold one hand toward the camera. We’ll learn your relaxed hand shape, then your pinch.</p>
+          <div class="calibration-progress-track"><span id="calibration-progress"></span></div>
+          <div class="calibration-status" id="calibration-status">TWO QUICK STEPS · ABOUT 4 SECONDS</div>
+          <div class="calibration-actions" id="calibration-actions">
+            <button class="calibration-primary" id="calibration-start" data-action="calibrate-start" type="button">BEGIN CALIBRATION <span>↗</span></button>
+            <button class="calibration-secondary" id="calibration-default" data-action="calibrate-default" type="button">Restore 36% pinch default</button>
+          </div>
+          <button class="calibration-secondary calibration-finish" id="calibration-finish" data-action="calibrate-close" type="button" hidden>DONE</button>
+          <span class="calibration-foot">NO LANDMARKS ARE DRAWN DURING CALIBRATION</span>
+        </div>
+      </div>
+    </main>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

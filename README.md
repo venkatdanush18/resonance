@@ -1,6 +1,6 @@
 # Resonance
 
-Resonance is a full-screen, camera-based gesture instrument. Draw and pluck air strings, or choose Guitar Mode for a hand-anchored electric guitar with a detailed wood finish and blue-white holographic lighting.
+Resonance is a full-screen, camera-based gesture instrument. Draw and pluck air strings, or choose Guitar Mode for a posture-aware electric guitar with blue-white holographic lighting.
 
 ## License
 
@@ -14,7 +14,7 @@ Use Node.js 18 or newer and Chrome:
 npm start
 ```
 
-Open [http://localhost:4173](http://localhost:4173). Air Strings uses a camera and microphone for clap mode; Guitar Mode uses the camera and audio output. Hand tracking and the Guitar Mode 3D renderer load from public CDNs, so Chrome needs an internet connection when those modes load.
+Open [http://localhost:4173](http://localhost:4173). Air Strings uses a camera and microphone for clap mode; Guitar Mode uses the camera and audio output. Hand tracking, body pose tracking, and the Guitar Mode 3D renderer load from public CDNs, so Chrome needs an internet connection when those modes load.
 
 ## macOS desktop app
 
@@ -22,7 +22,7 @@ Run `bash desktop-app/build-app.sh` to package the current project as `dist/Reso
 
 ## Gestures
 
-- Choose Guitar Mode on the home screen. Hold your left hand at the neck and your right hand by the body; the guitar follows the two hand positions and overlays the tracked hands without drawing landmark dots or bones. The six strings use standard E–A–D–G–B–E tuning and respond to swipe speed.
+- Choose Guitar Mode on the home screen. Keep your shoulders and torso in view, hold your left hand at the neck and your right hand by the body. MediaPipe Pose Landmarker tracks shoulders, hips, elbows, and wrists while Hand Landmarker tracks finger positions. The guitar follows your posture and both hands, and camera pixels around the hands and forearms layer over the hologram without drawing landmark dots or bones. The six strings use standard E–A–D–G–B–E tuning and respond to swipe speed.
 - Tap the wood body with two fingers for a short resonant knock. Choose Clean, Crunch, or Lead amp tone in the guitar controls.
 - Hold up a V sign (index and middle fingers) to switch between ice-blue and pearl-white hologram lighting.
 - Clap to enter or pause music mode.

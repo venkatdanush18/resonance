@@ -25,9 +25,9 @@ function buildGuitar(group) {
   const wire = new THREE.LineBasicMaterial({ color: cyan, transparent: true, opacity: 0.78 });
   const fineWire = new THREE.LineBasicMaterial({ color: paleCyan, transparent: true, opacity: 0.56 });
   const stringMaterial = new THREE.LineBasicMaterial({ color: white, transparent: true, opacity: 0.96 });
-  const wood = new THREE.MeshStandardMaterial({ color: 0x70452e, roughness: 0.43, metalness: 0.04, side: THREE.DoubleSide });
-  const fretboardWood = new THREE.MeshStandardMaterial({ color: 0x30251f, roughness: 0.35, metalness: 0.08, side: THREE.DoubleSide });
-  const grainMaterials = [0xc58a58, 0x321e16, 0xd1a073].map((color, index) => new THREE.LineBasicMaterial({ color, transparent: true, opacity: index === 1 ? 0.34 : 0.3 }));
+  const shell = new THREE.MeshStandardMaterial({ color: 0x0d3c77, emissive: 0x062c62, emissiveIntensity: 0.72, roughness: 0.28, metalness: 0.38, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false });
+  const fretboard = new THREE.MeshStandardMaterial({ color: 0x092c58, emissive: 0x0a4382, emissiveIntensity: 0.58, roughness: 0.24, metalness: 0.42, transparent: true, opacity: 0.82, side: THREE.DoubleSide, depthWrite: false });
+  const scanMaterials = [blue, cyan, white].map((color, index) => new THREE.LineBasicMaterial({ color, transparent: true, opacity: index === 2 ? 0.38 : 0.48 }));
 
   const bodyShape = new THREE.Shape();
   bodyShape.moveTo(-0.68, -1.76);
@@ -40,7 +40,7 @@ function buildGuitar(group) {
   bodyShape.bezierCurveTo(1.58, -1.45, 1.25, -1.96, 0.68, -1.76);
   bodyShape.bezierCurveTo(0.24, -1.63, -0.24, -1.63, -0.68, -1.76);
   const bodyGeometry = new THREE.ExtrudeGeometry(bodyShape, { depth: 0.16, bevelEnabled: true, bevelSegments: 3, steps: 1, bevelSize: 0.045, bevelThickness: 0.05, curveSegments: 16 });
-  const body = new THREE.Mesh(bodyGeometry, wood);
+  const body = new THREE.Mesh(bodyGeometry, shell);
   body.position.z = -0.08;
   group.add(body);
   addLine(group, bodyShape.getPoints(72).map((point) => new THREE.Vector3(point.x, point.y, 0.17)), wire, true);
@@ -58,10 +58,10 @@ function buildGuitar(group) {
       const curve = Math.sin(u * Math.PI * 2 + phase + row * 0.22) * 0.018;
       return new THREE.Vector3(x, y + curve, 0.185);
     });
-    addLine(group, points, grainMaterials[row % grainMaterials.length]);
+    addLine(group, points, scanMaterials[row % scanMaterials.length]);
   });
 
-  const neck = addBox(group, 0.58, 3.08, 0.15, 0, 1.10, 0.12, fretboardWood);
+  const neck = addBox(group, 0.58, 3.08, 0.15, 0, 1.10, 0.12, fretboard);
   neck.rotation.z = -0.012;
   addLine(group, [new THREE.Vector3(-0.3, -0.44, 0.2), new THREE.Vector3(-0.3, 2.64, 0.2)], wire);
   addLine(group, [new THREE.Vector3(0.3, -0.44, 0.2), new THREE.Vector3(0.3, 2.64, 0.2)], wire);
@@ -74,7 +74,7 @@ function buildGuitar(group) {
   headShape.quadraticCurveTo(0.41, 3.29, 0.34, 3.1);
   headShape.lineTo(0.29, 2.57);
   const headGeometry = new THREE.ExtrudeGeometry(headShape, { depth: 0.13, bevelEnabled: true, bevelSegments: 2, bevelSize: 0.025, bevelThickness: 0.025, curveSegments: 10 });
-  const head = new THREE.Mesh(headGeometry, fretboardWood);
+  const head = new THREE.Mesh(headGeometry, fretboard);
   head.position.z = 0.04;
   group.add(head);
   addLine(group, headShape.getPoints(32).map((point) => new THREE.Vector3(point.x, point.y, 0.19)), wire, true);
@@ -122,8 +122,8 @@ function buildGuitar(group) {
     }
   }
 
-  const chrome = new THREE.MeshStandardMaterial({ color: 0xb5c5d0, metalness: 0.84, roughness: 0.24 });
-  const pickup = new THREE.MeshStandardMaterial({ color: 0x20262c, metalness: 0.62, roughness: 0.29 });
+  const chrome = new THREE.MeshStandardMaterial({ color: 0xbce9ff, emissive: 0x387db8, emissiveIntensity: 0.24, metalness: 0.78, roughness: 0.2 });
+  const pickup = new THREE.MeshStandardMaterial({ color: 0x092b57, emissive: 0x0b4b8d, emissiveIntensity: 0.48, metalness: 0.66, roughness: 0.22 });
   addBox(group, 0.64, 0.095, 0.14, 0, -1.25, 0.18, chrome);
   addBox(group, 0.76, 0.14, 0.11, 0, -0.46, 0.21, pickup);
   addBox(group, 0.66, 0.19, 0.12, 0, -0.8, 0.2, pickup);
@@ -184,12 +184,15 @@ export async function createGuitarHologram(canvas) {
   const guitar = new THREE.Group();
   guitar.visible = false;
   scene.add(guitar);
-  const geometry = buildGuitar(guitar);
+  const model = new THREE.Group();
+  model.scale.set(0.72, 1.2, 1);
+  guitar.add(model);
+  const geometry = buildGuitar(model);
   const tapRippleMaterial = new THREE.MeshBasicMaterial({ color: blue, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false });
   const tapRipple = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.012, 7, 42), tapRippleMaterial);
   tapRipple.position.set(0.02, -0.83, 0.34);
   tapRipple.visible = false;
-  guitar.add(tapRipple);
+  model.add(tapRipple);
   let palette = "blue";
   let targetPose = null;
   let currentPose = null;
@@ -220,7 +223,7 @@ export async function createGuitarHologram(canvas) {
 
   function project(x, y, z = 0.25) {
     const point = new THREE.Vector3(x, y, z);
-    guitar.localToWorld(point);
+    model.localToWorld(point);
     point.project(camera);
     return { x: (point.x + 1) * window.innerWidth / 2, y: (1 - point.y) * window.innerHeight / 2 };
   }
@@ -255,10 +258,15 @@ export async function createGuitarHologram(canvas) {
     const dy = neckPoint.y - bodyPoint.y;
     const handDistance = Math.hypot(dx, dy);
     if (handDistance < 0.8 || handDistance > 5.4) return;
-    const bodyAnchorY = -0.52;
-    const neckAnchorY = 1.72;
+    const bodyAnchorY = -0.52 * model.scale.y;
+    const neckAnchorY = 1.72 * model.scale.y;
     const anchorSpan = neckAnchorY - bodyAnchorY;
-    const scale = THREE.MathUtils.clamp(handDistance / anchorSpan, 0.4, 1.6);
+    const handScale = handDistance / anchorSpan;
+    const shoulderSpanWorld = pose.torso?.leftShoulder && pose.torso?.rightShoulder
+      ? screenToWorld(pose.torso.leftShoulder).distanceTo(screenToWorld(pose.torso.rightShoulder))
+      : 0;
+    const bodyScale = shoulderSpanWorld / (3.16 * model.scale.x * 1.04);
+    const scale = THREE.MathUtils.clamp(pose.torso ? handScale * 0.88 + bodyScale * 0.12 : handScale, 0.4, 1.6);
     const angle = Math.atan2(-dx, dy);
     const bodyOffset = new THREE.Vector2(0, bodyAnchorY * scale).rotateAround(new THREE.Vector2(0, 0), angle);
     targetPose = {

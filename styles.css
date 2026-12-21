@@ -116,6 +116,7 @@ button { color: inherit; font: inherit; }
 .guitar-hud > span:last-child { color: rgba(215,247,252,.53); font: 6px var(--mono); letter-spacing: .1em; }
 .guitar-hud .guitar-palette-copy { color: rgba(170,222,255,.57); font: 6px var(--mono); letter-spacing: .1em; }
 .is-guitar-mode .string-count, .is-guitar-mode .calibration-button { display: none; }
+.is-guitar-mode { --accent: #b8e8ff; }
 .is-guitar-mode .gesture-cursor { display: none; }
 .control-deck.is-guitar-mode .deck-heading, .control-deck.is-guitar-mode .voice-list, .control-deck.is-guitar-mode .scale-button { display: none; }
 .guitar-tone-list { display: none; }

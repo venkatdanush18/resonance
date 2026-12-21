@@ -44,6 +44,7 @@ const sensitivityCopy = document.querySelector("#sensitivity-copy");
 const voicePaintButton = document.querySelector("#voice-paint-button");
 
 const modelUrl = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
+const poseModelUrl = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
 const wasmUrl = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";
 const pitchNames = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
 const scaleModes = [
@@ -58,6 +59,10 @@ const voiceButtons = [...document.querySelectorAll("[data-voice]")];
 const voiceNames = { guitar: "GUITAR", synth: "SYNTH", metal: "METAL" };
 const voiceMarks = { guitar: "∿", synth: "⌁", metal: "ϟ" };
 let landmarker;
+let poseLandmarker;
+let bodyPose;
+let bodyPoseSeenAt = -Infinity;
+let lastPoseDetectionAt = -Infinity;
 let audioContext;
 let masterGain;
 let analyser;
@@ -158,7 +163,41 @@ function isPeaceSign(landmarks) {
   return indexOpen && middleOpen && ringFolded && pinkyFolded && landmarkDistance(landmarks, 8, 12) > palmWidth(landmarks) * 0.27;
 }
 
-function drawHandOcclusion(landmarksList) {
+function bodyVisibility(point) {
+  return typeof point?.visibility === "number" ? point.visibility : 1;
+}
+
+function updateBodyPose(landmarks, now) {
+  if (!landmarks?.length) {
+    if (now - bodyPoseSeenAt > 360) bodyPose = null;
+    return;
+  }
+  if (Math.min(bodyVisibility(landmarks[11]), bodyVisibility(landmarks[12])) < 0.34) {
+    if (now - bodyPoseSeenAt > 360) bodyPose = null;
+    return;
+  }
+  const point = (index, previousKey) => smoothPoint(bodyPose?.[previousKey], pointFromLandmark(landmarks[index]));
+  const leftShoulder = point(11, "leftShoulder");
+  const rightShoulder = point(12, "rightShoulder");
+  const shoulderCenter = { x: (leftShoulder.x + rightShoulder.x) / 2, y: (leftShoulder.y + rightShoulder.y) / 2 };
+  const shoulderSpan = Math.hypot(leftShoulder.x - rightShoulder.x, leftShoulder.y - rightShoulder.y);
+  const hipsVisible = Math.min(bodyVisibility(landmarks[23]), bodyVisibility(landmarks[24])) > 0.32;
+  const leftHip = hipsVisible ? point(23, "leftHip") : { x: shoulderCenter.x - shoulderSpan * 0.26, y: shoulderCenter.y + shoulderSpan * 1.18 };
+  const rightHip = hipsVisible ? point(24, "rightHip") : { x: shoulderCenter.x + shoulderSpan * 0.26, y: shoulderCenter.y + shoulderSpan * 1.18 };
+  const hipCenter = { x: (leftHip.x + rightHip.x) / 2, y: (leftHip.y + rightHip.y) / 2 };
+  const optionalPoint = (index, key) => bodyVisibility(landmarks[index]) > 0.28 ? point(index, key) : null;
+  bodyPose = {
+    leftShoulder, rightShoulder, shoulderCenter, shoulderSpan, leftHip, rightHip, hipCenter,
+    bodyRest: { x: rightShoulder.x * 0.25 + rightHip.x * 0.75, y: rightShoulder.y * 0.25 + rightHip.y * 0.75 },
+    neckRest: { x: leftShoulder.x * 0.85 + shoulderCenter.x * 0.15, y: leftShoulder.y * 0.85 + shoulderCenter.y * 0.15 },
+    leftElbow: optionalPoint(13, "leftElbow"), rightElbow: optionalPoint(14, "rightElbow"),
+    leftWrist: optionalPoint(15, "leftWrist"), rightWrist: optionalPoint(16, "rightWrist"),
+    confidence: Math.min(bodyVisibility(landmarks[11]), bodyVisibility(landmarks[12])),
+  };
+  bodyPoseSeenAt = now;
+}
+
+function drawHandOcclusion(landmarksList, now = performance.now()) {
   handOcclusionContext.clearRect(0, 0, window.innerWidth, window.innerHeight);
   if (activeMode !== "guitar" || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || !landmarksList.length) return;
   const context = handOcclusionContext;
@@ -186,6 +225,17 @@ function drawHandOcclusion(landmarksList) {
       context.lineWidth = span * (fingerIndex === 0 ? 0.18 : 0.2);
       context.beginPath();
       chain.forEach((index, order) => order === 0 ? context.moveTo(points[index].x, points[index].y) : context.lineTo(points[index].x, points[index].y));
+      context.stroke();
+    });
+  }
+  if (bodyPose && now - bodyPoseSeenAt < 220) {
+    const forearms = [[bodyPose.leftElbow, bodyPose.leftWrist], [bodyPose.rightElbow, bodyPose.rightWrist]];
+    context.lineWidth = Math.max(8, bodyPose.shoulderSpan * 0.105);
+    forearms.forEach(([elbow, wrist]) => {
+      if (!elbow || !wrist) return;
+      context.beginPath();
+      context.moveTo(elbow.x, elbow.y);
+      context.lineTo(wrist.x, wrist.y);
       context.stroke();
     });
   }
@@ -984,15 +1034,28 @@ function updateGuitarModeGestures(currentHands, now) {
   const handGap = fretHand?.palm && strumHand?.palm
     ? Math.hypot(fretHand.palm.x - strumHand.palm.x, fretHand.palm.y - strumHand.palm.y)
     : 0;
-  guitarPoseReady = Boolean(fretHand && strumHand && handGap > 112);
+  const torsoVisible = Boolean(bodyPose && now - bodyPoseSeenAt < 340 && bodyPose.confidence > 0.34);
+  guitarPoseReady = Boolean(fretHand && strumHand && torsoVisible && handGap > 112);
   if (!guitarPoseReady) {
     guitarFrets = Array(6).fill(0);
-    guitarFretCopy.textContent = "HOLD LEFT HAND AT NECK · RIGHT BY BODY";
+    guitarFretCopy.textContent = torsoVisible
+      ? "HOLD LEFT HAND AT NECK · RIGHT BY BODY"
+      : "KEEP SHOULDERS + TORSO IN CAMERA";
     if (guitarNoteCopy.textContent === "WOOD BODY · TAP") guitarNoteCopy.textContent = "GUITAR READY";
     return;
   }
 
-  guitarHologram.setPose({ neck: fretHand.palm, body: strumHand.palm });
+  const mixPoint = (point, target, amount) => ({
+    x: point.x * (1 - amount) + target.x * amount,
+    y: point.y * (1 - amount) + target.y * amount,
+  });
+  const neckAnchor = mixPoint(fretHand.palm, bodyPose.neckRest, 0.08);
+  const bodyAnchor = mixPoint(strumHand.palm, bodyPose.bodyRest, 0.12);
+  guitarHologram.setPose({
+    neck: neckAnchor,
+    body: bodyAnchor,
+    torso: { leftShoulder: bodyPose.leftShoulder, rightShoulder: bodyPose.rightShoulder },
+  });
   const stringSegments = guitarHologram.getStringSegments();
   const frets = Array(6).fill(0);
   for (const finger of fretHand.fingertips || []) {
@@ -1280,7 +1343,18 @@ function drawFrame(now) {
   if (draft) drawString(draft, now, true);
   if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && landmarker) {
     const result = landmarker.detectForVideo(video, now);
-    drawHandOcclusion(result.landmarks || []);
+    if (activeMode === "guitar" && poseLandmarker && now - lastPoseDetectionAt >= 66) {
+      lastPoseDetectionAt = now;
+      try {
+        const poseResult = poseLandmarker.detectForVideo(video, now);
+        updateBodyPose(poseResult.landmarks?.[0], now);
+      } catch (error) {
+        console.warn("Body pose tracking stopped", error);
+        poseLandmarker = null;
+        bodyPose = null;
+      }
+    }
+    drawHandOcclusion(result.landmarks || [], now);
     collectCalibrationFrame(result.landmarks || []);
     const previous = new Map(trackedHands.map((hand) => [hand.id, hand]));
     const next = (result.landmarks || []).map((landmarks, index) => {
@@ -1330,6 +1404,27 @@ async function loadHandTracker() {
     console.warn("GPU hand tracking unavailable, trying CPU", gpuError);
     options.baseOptions.delegate = "CPU";
     landmarker = await vision.HandLandmarker.createFromOptions(fileset, options);
+  }
+  if (activeMode === "guitar") {
+    const poseOptions = {
+      baseOptions: { modelAssetPath: poseModelUrl, delegate: "GPU" },
+      runningMode: "VIDEO",
+      numPoses: 1,
+      minPoseDetectionConfidence: 0.48,
+      minPosePresenceConfidence: 0.46,
+      minTrackingConfidence: 0.48,
+      outputSegmentationMasks: false,
+    };
+    try {
+      poseLandmarker = await vision.PoseLandmarker.createFromOptions(fileset, poseOptions);
+    } catch (gpuError) {
+      console.warn("GPU body tracking unavailable, trying CPU", gpuError);
+      poseOptions.baseOptions.delegate = "CPU";
+      poseLandmarker = await vision.PoseLandmarker.createFromOptions(fileset, poseOptions);
+    }
+    bodyPose = null;
+    bodyPoseSeenAt = -Infinity;
+    lastPoseDetectionAt = -Infinity;
   }
 }
 
@@ -1439,12 +1534,12 @@ async function startStage(mode = "air-strings", sourceButton = startButton) {
       guitarPaletteCopy.textContent = "ICE BLUE · SHOW ✌ TO SWITCH";
       setGuitarTone("clean");
       updateGuitarHud();
-      micCopy.textContent = "HOLD LEFT HAND AT NECK · RIGHT BY BODY";
+      micCopy.textContent = "TORSO + HANDS TRACKING · LEFT FRET / RIGHT STRUM";
     } else {
       micCopy.textContent = "MIC LISTENING FOR A CLAP";
     }
     setSessionLabel("LOADING HAND TRACKING");
-    showHint(mode === "guitar" ? "HOLD LEFT HAND AT NECK · RIGHT BY BODY" : "CLAP TO STEP INTO MUSIC MODE", mode === "guitar" ? "ϟ" : "⌁", 0);
+    showHint(mode === "guitar" ? "KEEP TORSO IN VIEW · LEFT HAND NECK · RIGHT BODY" : "CLAP TO STEP INTO MUSIC MODE", mode === "guitar" ? "ϟ" : "⌁", 0);
     requestAnimationFrame(drawFrame);
     if (mode === "guitar") {
       initializeGuitarMode().catch((error) => {
@@ -1465,13 +1560,13 @@ async function startStage(mode = "air-strings", sourceButton = startButton) {
     } catch (error) {
       console.error("Hand tracking failed to load", error);
       setSessionLabel("TRACKING UNAVAILABLE");
-      showHint("HAND TRACKING COULD NOT LOAD · CHECK YOUR CONNECTION", "!", 0);
+      showHint(mode === "guitar" ? "BODY + HAND TRACKING COULD NOT LOAD · CHECK YOUR CONNECTION" : "HAND TRACKING COULD NOT LOAD · CHECK YOUR CONNECTION", "!", 0);
     }
   } catch (error) {
     console.error("Could not start the camera and microphone", error);
     const permissionDenied = error.name === "NotAllowedError" || error.name === "SecurityError";
     permissionError.textContent = permissionDenied
-      ? "Camera and microphone access are needed. Allow them in Chrome, then try again."
+      ? mode === "guitar" ? "Camera access is needed. Allow it in Chrome, then try again." : "Camera and microphone access are needed. Allow them in Chrome, then try again."
       : "Could not open the camera. Check that it is connected and not being used by another app.";
     modeStartButtons.forEach((button) => {
       button.disabled = false;

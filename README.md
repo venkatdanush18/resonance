@@ -1,6 +1,6 @@
 # Resonance
 
-Resonance is a full-screen, camera-based gesture instrument. Draw and pluck air strings, or choose Guitar Mode for a cyan 3D electric guitar that you fret and strum with your hands.
+Resonance is a full-screen, camera-based gesture instrument. Draw and pluck air strings, or choose Guitar Mode for a hand-anchored electric guitar with a detailed wood finish and blue-white holographic lighting.
 
 ## License
 
@@ -22,7 +22,9 @@ Run `bash desktop-app/build-app.sh` to package the current project as `dist/Reso
 
 ## Gestures
 
-- Choose Guitar Mode on the home screen to open the holographic electric guitar. Place one hand along the neck to fret notes; swipe the other across the six strings to play. The guitar uses standard E–A–D–G–B–E tuning and responds to swipe speed.
+- Choose Guitar Mode on the home screen. Hold your left hand at the neck and your right hand by the body; the guitar follows the two hand positions and overlays the tracked hands without drawing landmark dots or bones. The six strings use standard E–A–D–G–B–E tuning and respond to swipe speed.
+- Tap the wood body with two fingers for a short resonant knock. Choose Clean, Crunch, or Lead amp tone in the guitar controls.
+- Hold up a V sign (index and middle fingers) to switch between ice-blue and pearl-white hologram lighting.
 - Clap to enter or pause music mode.
 - Pinch with both hands, stretch them apart, and release to add a string. A single pinch never creates a string. A longer string has a lower base note.
 - Swipe across one of the five sections on a string to play its note. Faster swipes sound louder and brighter, and make the string shimmer more strongly.

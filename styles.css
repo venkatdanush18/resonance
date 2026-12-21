@@ -19,6 +19,7 @@ button { color: inherit; font: inherit; }
 .camera, .string-layer, .shade, .grain { position: absolute; inset: 0; width: 100%; height: 100%; }
 .guitar-hologram { position: absolute; z-index: 4; inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; transition: opacity .6s ease; }
 .guitar-hologram.is-visible { opacity: 1; }
+.hand-occlusion { position: absolute; z-index: 5; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .camera { object-fit: cover; transform: scaleX(-1); opacity: 0; transition: opacity 1.15s ease; background: #101214; }
 .camera.is-live { opacity: .96; }
 .string-layer { z-index: 2; pointer-events: none; }
@@ -113,9 +114,15 @@ button { color: inherit; font: inherit; }
 .guitar-hud-eyebrow { color: rgba(154,241,255,.66); font: 7px var(--mono); letter-spacing: .17em; }
 .guitar-hud strong { color: #d7fbff; font: 14px var(--mono); letter-spacing: .08em; text-shadow: 0 0 15px rgba(65,223,255,.56); }
 .guitar-hud > span:last-child { color: rgba(215,247,252,.53); font: 6px var(--mono); letter-spacing: .1em; }
+.guitar-hud .guitar-palette-copy { color: rgba(170,222,255,.57); font: 6px var(--mono); letter-spacing: .1em; }
 .is-guitar-mode .string-count, .is-guitar-mode .calibration-button { display: none; }
 .is-guitar-mode .gesture-cursor { display: none; }
 .control-deck.is-guitar-mode .deck-heading, .control-deck.is-guitar-mode .voice-list, .control-deck.is-guitar-mode .scale-button { display: none; }
+.guitar-tone-list { display: none; }
+.control-deck.is-guitar-mode .guitar-tone-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-bottom: 8px; }
+.guitar-tone-chip { display: flex; justify-content: center; align-items: center; gap: 7px; min-height: 29px; border: 1px solid rgba(130,208,255,.17); border-radius: 6px; background: rgba(29,76,113,.15); color: rgba(217,239,255,.65); cursor: pointer; font: 7px var(--mono); letter-spacing: .08em; transition: .2s ease; }
+.guitar-tone-chip span { color: rgba(163,208,239,.42); font-size: 6px; }
+.guitar-tone-chip:hover, .guitar-tone-chip.is-selected { border-color: rgba(125,206,255,.48); background: rgba(43,123,186,.2); color: #e2f5ff; box-shadow: inset 0 0 15px rgba(77,164,231,.07); }
 .control-deck.is-guitar-mode .sound-tools { grid-template-columns: repeat(3, 1fr); margin-top: 0; }
 .launch-screen { position: absolute; z-index: 8; inset: 0; display: grid; place-items: center; padding: 24px; background: radial-gradient(ellipse at 50% 44%, rgba(33,37,39,.42), rgba(5,7,9,.82) 75%); transition: opacity .65s ease, visibility .65s ease; }
 .launch-screen.is-dismissed { opacity: 0; visibility: hidden; pointer-events: none; }
@@ -187,6 +194,8 @@ button { color: inherit; font: inherit; }
   .launch-card { padding: 34px 23px 22px; }.launch-card h2 { font-size: 55px; }
   .guitar-hud { top: 94px; min-width: 215px; padding: 9px 14px; }
   .guitar-hud > span:last-child { max-width: calc(100vw - 42px); text-align: center; line-height: 1.7; }
+  .control-deck.is-guitar-mode .guitar-tone-list { margin-bottom: 6px; }
+  .guitar-tone-chip { min-height: 27px; gap: 4px; font-size: 6px; }
   .guide-inner { padding: 34px 25px 25px; }.guide-inner li { grid-template-columns: 112px 1fr; font-size: 9px; }
   .calibration-card { padding: 34px 25px 25px; }.calibration-card h2 { font-size: 50px; }
 }

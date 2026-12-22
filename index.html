@@ -103,6 +103,15 @@
           <button class="tool-button" id="loop-button" data-action="loop" type="button" disabled><span id="loop-label">LOOP</span></button>
           <button class="tool-button" id="tone-button" data-action="tone" type="button" aria-expanded="false">TONE <span class="tool-chevron">⌄</span></button>
         </div>
+        <div class="studio-tools" role="group" aria-label="Practice, setups, and MIDI">
+          <button class="tool-button studio-button" id="metronome-button" type="button" aria-label="Toggle metronome">METRO</button>
+          <div class="tempo-control" role="group" aria-label="Metronome tempo">
+            <button id="tempo-down" type="button" aria-label="Lower tempo">−</button><span id="tempo-copy">92 BPM</span><button id="tempo-up" type="button" aria-label="Raise tempo">+</button>
+          </div>
+          <select id="setup-select" aria-label="Load a saved setup"><option value="">LOAD SETUP</option></select>
+          <button class="tool-button studio-button" id="setup-save-button" type="button">SAVE</button>
+          <button class="tool-button studio-button" id="midi-button" type="button">MIDI OUT</button>
+        </div>
         <div class="tone-controls" id="tone-controls" aria-hidden="true">
           <div class="tone-row"><span class="tone-name">AMP</span><button type="button" data-tune="amp" data-step="-1" aria-label="Lower amp">−</button><span class="tone-value" id="amp-value">68%</span><button type="button" data-tune="amp" data-step="1" aria-label="Raise amp">+</button></div>
           <div class="tone-row"><span class="tone-name">SUSTAIN</span><button type="button" data-tune="sustain" data-step="-1" aria-label="Shorter sustain">−</button><span class="tone-value" id="sustain-value">100%</span><button type="button" data-tune="sustain" data-step="1" aria-label="Longer sustain">+</button></div>

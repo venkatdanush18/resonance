@@ -45,9 +45,13 @@ Air Strings is separate from the instrument modes, so its gesture handler is the
 
 ## Other features
 
-- Record a take and loop it while playing.
+- Record a take and loop it while playing, with sampled notes retained in the loop.
 - Tune amp, sustain, room reverb, vibrato, and pinch sensitivity.
 - Calibrate the pinch detector for your hand.
+- Use the metronome at 40–220 BPM, store named performance setups in browser storage, or send note output to a connected MIDI device in Chrome.
+- On guitar and metal guitar, fret changes shortly after a pluck produce legato hammer-ons and pull-offs. Multiple strings can be fretted and played in a single strum.
 - A macOS app bundle can be built with `bash desktop-app/build-app.sh`.
 
-The sounds are generated in Web Audio. They are playable synth approximations rather than sampled instruments, and real-world tracking quality depends on lighting, camera framing, and the hands remaining visible.
+Piano, guitar, bass, and drum sounds use local CC0 samples bundled with the app; the synth and some drum body tones use Web Audio synthesis. Sample credits and source links are listed in [public/samples/CREDITS.md](public/samples/CREDITS.md). No sample audio is fetched from the network at runtime. MediaPipe, Three.js, and their models still load from public CDNs when the app starts.
+
+Performance setups and pinch calibration are saved in browser local storage. MIDI is output-only and needs a connected MIDI output plus Chrome's Web MIDI permission. Camera tracking still depends on lighting, framing, and keeping both hands visible.

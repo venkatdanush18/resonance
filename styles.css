@@ -77,6 +77,16 @@ button { color: inherit; font: inherit; }
 .voice-name { font-size: 10px; font-weight: 500; }
 .voice-wave { font-size: 14px; line-height: 1; opacity: .7; }
 .sound-tools { display: grid; grid-template-columns: 1.25fr .8fr .8fr .8fr; gap: 5px; margin-top: 8px; }
+.studio-tools { display: grid; grid-template-columns: .9fr 1.4fr 1.55fr .65fr 1.1fr; gap: 5px; margin-top: 6px; }
+.studio-button { min-height: 29px; padding: 5px 6px; font-size: 6px; }
+.studio-button.is-active { border-color: rgba(211,239,255,.45); background: rgba(210,238,255,.13); color: #f2fbff; }
+.tempo-control { display: grid; grid-template-columns: 20px 1fr 20px; align-items: center; min-width: 0; border: 1px solid rgba(255,255,255,.1); border-radius: 7px; background: rgba(255,255,255,.035); }
+.tempo-control button { display: grid; place-items: center; height: 27px; padding: 0; border: 0; background: transparent; color: rgba(255,255,255,.66); cursor: pointer; font: 12px var(--sans); }
+.tempo-control button:hover { color: #fff; }
+.tempo-control span { color: rgba(255,255,255,.68); font: 6px var(--mono); text-align: center; white-space: nowrap; }
+.studio-tools select { min-width: 0; height: 29px; padding: 0 5px; border: 1px solid rgba(255,255,255,.1); border-radius: 7px; appearance: none; background: rgba(255,255,255,.035); color: rgba(255,255,255,.68); font: 6px var(--mono); letter-spacing: .025em; text-overflow: ellipsis; }
+.studio-tools select:focus-visible, .studio-tools button:focus-visible { outline: 1px solid rgba(255,255,255,.7); outline-offset: 2px; }
+.studio-tools select option { background: #111416; color: #fff; }
 .tool-button { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 34px; padding: 7px 8px; border: 1px solid rgba(255,255,255,.1); border-radius: 7px; background: rgba(255,255,255,.035); color: rgba(255,255,255,.72); cursor: pointer; font: 7px var(--mono); letter-spacing: .055em; transition: .18s ease; }
 .tool-button:hover, .tool-button.is-hovered { border-color: rgba(255,255,255,.34); background: rgba(255,255,255,.09); color: #fff; }
 .tool-button:disabled { cursor: default; opacity: .34; }
@@ -276,6 +286,10 @@ button { color: inherit; font: inherit; }
   .trash-target { right: 14px; bottom: 146px; min-width: 82px; min-height: 72px; padding: 10px 11px 8px; }
   .voice-chip { gap: 5px; padding: 9px 7px; }.voice-name { font-size: 9px; }
   .sound-tools { grid-template-columns: 1.2fr .75fr .75fr .8fr; gap: 4px; }
+  .studio-tools { grid-template-columns: .82fr 1.3fr 1.45fr .62fr .95fr; gap: 4px; }
+  .studio-button { padding-inline: 3px; font-size: 5px; }
+  .tempo-control { grid-template-columns: 17px 1fr 17px; }
+  .tempo-control span, .studio-tools select { font-size: 5px; }
   .tool-button { min-height: 31px; padding: 6px 4px; font-size: 6px; }
   .tone-controls { gap: 8px; }
   .tone-row { grid-template-columns: 1fr 17px 28px 17px; gap: 2px; }

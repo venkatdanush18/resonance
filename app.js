@@ -54,6 +54,11 @@ const loopLabel = document.querySelector("#loop-label");
 const toneButton = document.querySelector("#tone-button");
 const toneControls = document.querySelector("#tone-controls");
 const sensitivityCopy = document.querySelector("#sensitivity-copy");
+const midiButton = document.querySelector("#midi-button");
+const setupSelect = document.querySelector("#setup-select");
+const setupSaveButton = document.querySelector("#setup-save-button");
+const metronomeButton = document.querySelector("#metronome-button");
+const tempoCopy = document.querySelector("#tempo-copy");
 
 const modelUrl = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
 const poseModelUrl = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
@@ -152,6 +157,27 @@ let activeVoice = "guitar";
 let lastSynthKey = -1;
 const instrumentGestureLastPlayed = new Map();
 const bassTuning = [41.2034, 55, 73.416, 97.998];
+const sampleSources = {
+  piano: [
+    [60, "68441_piano-c-wav_preview-hq.mp3"], [61, "68440_piano-c-wav_preview-hq.mp3"],
+    [62, "68442_piano-d-wav_preview-hq.mp3"], [63, "68444_piano-eb-wav_preview-hq.mp3"],
+    [64, "68443_piano-e-wav_preview-hq.mp3"], [65, "68446_piano-f-wav_preview-hq.mp3"],
+    [66, "68445_piano-f-wav_preview-hq.mp3"], [67, "68448_piano-g-wav_preview-hq.mp3"],
+    [68, "68447_piano-g-wav_preview-hq.mp3"], [69, "68437_piano-a-wav_preview-hq.mp3"],
+    [70, "68439_piano-bb-wav_preview-hq.mp3"], [71, "68438_piano-b-wav_preview-hq.mp3"],
+  ],
+  guitar: [[40, "616334_40-wav_preview-hq.mp3"], [44, "616239_44-wav_preview-hq.mp3"], [48, "616241_48-wav_preview-hq.mp3"], [52, "616260_52-wav_preview-hq.mp3"], [56, "616264_56-wav_preview-hq.mp3"], [60, "616252_60-wav_preview-hq.mp3"], [64, "616256_64-wav_preview-hq.mp3"], [68, "616245_68-wav_preview-hq.mp3"], [72, "616274_72-wav_preview-hq.mp3"], [76, "616278_76-wav_preview-hq.mp3"], [80, "616243_80-wav_preview-hq.mp3"]],
+  bass: [[31, "43943_bass-g1-wav_preview-hq.mp3"], [38, "43942_bass-d2-wav_preview-hq.mp3"], [43, "43944_bass-g2-wav_preview-hq.mp3"]],
+  drums: [["kick", "274775_simple-kick-drum_preview-hq.mp3"], ["snare", "165208_rpeople-snare2-wav_preview-hq.mp3"], ["hat", "674296_hi-hat-closed-hit-clean_preview-hq.mp3"], ["tom", "46549_yamaha-maple-custom-tom-high-wav_preview-hq.mp3"], ["crash", "15585_lite-sab-crash-wav_preview-hq.mp3"]],
+};
+let instrumentSamples = new Map();
+let sampleLoadPromise = null;
+let midiAccess = null;
+let midiOutput = null;
+let midiEnabled = false;
+let metroEnabled = false;
+let metroTimer = null;
+let tempo = 92;
 let voiceLocked = false;
 let voiceLockGestureStartedAt = 0;
 let voiceLockGestureAnchor = null;
@@ -1056,9 +1082,17 @@ loopButton.addEventListener("click", toggleLoop);
 toneButton.addEventListener("click", toggleToneControls);
 document.querySelector("#clear-take-button").addEventListener("click", clearRecordedTake);
 guitarToneButtons.forEach((button) => button.addEventListener("click", () => setGuitarTone(button.dataset.guitarTone)));
+setupSaveButton.addEventListener("click", savePerformanceSetup);
+setupSelect.addEventListener("change", () => loadPerformanceSetup(setupSelect.value));
+midiButton.addEventListener("click", toggleMidiOutput);
+metronomeButton.addEventListener("click", () => setMetronome(!metroEnabled));
+document.querySelector("#tempo-down").addEventListener("click", () => setTempo(tempo - 2));
+document.querySelector("#tempo-up").addEventListener("click", () => setTempo(tempo + 2));
 document.querySelectorAll("[data-tune]").forEach((button) => {
   button.addEventListener("click", () => adjustTone(button.dataset.tune, Number(button.dataset.step)));
 });
+refreshPresetSelect();
+updateTempoUI();
 
 function createDistortionCurve(amount = 60) {
   const samples = 44100;
@@ -1104,6 +1138,158 @@ function createPluckedStringBuffer(frequency, seconds) {
   return output;
 }
 
+function loadInstrumentSamples() {
+  if (sampleLoadPromise) return sampleLoadPromise;
+  if (!audioContext) return Promise.resolve();
+  sampleLoadPromise = Promise.all(Object.entries(sampleSources).flatMap(([voice, entries]) => entries.map(async ([root, filename]) => {
+    try {
+      const response = await fetch(`/public/samples/${filename}`);
+      if (!response.ok) throw new Error(`Sample request failed: ${filename}`);
+      const buffer = await audioContext.decodeAudioData(await response.arrayBuffer());
+      const key = `${voice}:${root}`;
+      instrumentSamples.set(key, { root, buffer });
+    } catch (error) {
+      console.warn("Resonance will use its built-in sound for one unavailable sample.", error);
+    }
+  }))).then(() => {
+    for (const voice of ["piano", "guitar", "bass"]) {
+      instrumentSamples.set(voice, [...instrumentSamples.entries()]
+        .filter(([key]) => key.startsWith(`${voice}:`))
+        .map(([, sample]) => sample)
+        .sort((a, b) => a.root - b.root));
+    }
+    return instrumentSamples;
+  });
+  return sampleLoadPromise;
+}
+
+function closestSample(voice, midi) {
+  const samples = instrumentSamples.get(voice);
+  if (!samples?.length) return null;
+  return samples.reduce((closest, sample) => Math.abs(sample.root - midi) < Math.abs(closest.root - midi) ? sample : closest);
+}
+
+function playSampleBuffer(buffer, velocity = 1, playbackRate = 1, options = {}) {
+  if (!audioContext || !masterGain || !buffer) return false;
+  const now = audioContext.currentTime;
+  const source = audioContext.createBufferSource();
+  const gain = audioContext.createGain();
+  let vibratoOscillator = null;
+  source.buffer = buffer;
+  source.playbackRate.value = playbackRate;
+  if (options.vibrato > 0) {
+    vibratoOscillator = audioContext.createOscillator();
+    const vibratoDepth = audioContext.createGain();
+    vibratoOscillator.type = "sine";
+    vibratoOscillator.frequency.value = 4.8;
+    vibratoDepth.gain.value = options.vibrato;
+    vibratoOscillator.connect(vibratoDepth).connect(source.playbackRate);
+  }
+  gain.gain.setValueAtTime(Math.max(0.001, options.level ?? 0.23) * velocity, now);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + Math.max(0.045, options.duration ?? buffer.duration / playbackRate));
+  if (options.filter) {
+    const filter = audioContext.createBiquadFilter();
+    filter.type = options.filter.type || "lowpass";
+    filter.frequency.value = options.filter.frequency;
+    source.connect(filter).connect(gain);
+  } else source.connect(gain);
+  if (options.drive) {
+    const shaper = audioContext.createWaveShaper();
+    shaper.curve = createDistortionCurve(options.drive);
+    shaper.oversample = "4x";
+    gain.connect(shaper).connect(masterGain);
+  } else gain.connect(masterGain);
+  source.start(now);
+  if (vibratoOscillator) {
+    vibratoOscillator.start(now);
+    vibratoOscillator.stop(now + Math.max(0.05, options.duration ?? buffer.duration / playbackRate));
+  }
+  const stopAfter = Math.min(buffer.duration / playbackRate + 0.02, options.duration ?? buffer.duration / playbackRate + 0.02);
+  source.stop(now + Math.max(0.04, stopAfter));
+  return true;
+}
+
+function playSampledNote(frequency, voice, velocity, selectedGuitarTone, duration) {
+  const midi = 69 + 12 * Math.log2(frequency / 440);
+  const sampleVoice = voice === "metal" ? "guitar" : voice;
+  const sample = closestSample(sampleVoice, midi);
+  if (!sample) return false;
+  const drive = voice === "metal" ? 82 : selectedGuitarTone === "lead" ? 46 : selectedGuitarTone === "crunch" ? 25 : 0;
+  const filterFrequency = voice === "bass" ? 1500 : selectedGuitarTone === "lead" ? 5300 : selectedGuitarTone === "crunch" || voice === "metal" ? 4300 : 7600;
+  const offsets = voice === "metal" ? [0, -7, 7] : [0];
+  offsets.forEach((offset) => {
+    const targetMidi = midi + offset;
+    const selected = closestSample(sampleVoice, targetMidi) || sample;
+    const rate = 2 ** ((targetMidi - selected.root) / 12);
+    playSampleBuffer(selected.buffer, velocity / Math.sqrt(offsets.length), rate, {
+      duration: Math.min(duration, selected.buffer.duration / rate),
+      drive,
+      filter: { type: "lowpass", frequency: filterFrequency },
+      level: voice === "piano" ? 0.32 : voice === "bass" ? 0.34 : 0.29,
+      vibrato: voice === "piano" ? 0 : tone.vibrato * (voice === "bass" ? 0.001 : selectedGuitarTone === "lead" || voice === "metal" ? 0.0045 : 0.002),
+    });
+  });
+  return true;
+}
+
+function sendMidiNote(frequency, velocity = 1, voice = "guitar", sampleKey = null) {
+  if (!midiEnabled || !midiOutput) return;
+  const strength = Math.max(1, Math.min(127, Math.round(velocity * 88)));
+  const duration = voice === "drums" ? 180 : voice === "piano" ? 900 : 580;
+  const drumNotes = { kick: 36, snare: 38, hat: 42, tom: 50, floor: 43, cymbal: 49 };
+  const notes = voice === "drums"
+    ? [drumNotes[sampleKey] || Math.max(35, Math.min(81, Math.round(69 + 12 * Math.log2(frequency / 440))))]
+    : (voice === "metal" ? [0, -7, 7] : [0]).map((offset) => Math.max(0, Math.min(127, Math.round(69 + 12 * Math.log2(frequency / 440)) + offset)));
+  const channel = voice === "drums" ? 9 : 0;
+  try {
+    notes.forEach((note) => {
+      midiOutput.send([0x90 | channel, note, strength]);
+      window.setTimeout(() => midiOutput?.send([0x80 | channel, note, 0]), duration);
+    });
+  } catch (error) {
+    console.warn("MIDI output stopped responding.", error);
+    midiEnabled = false;
+    updateMidiUI("MIDI OFFLINE");
+  }
+}
+
+function updateMidiUI(label) {
+  if (!midiButton) return;
+  midiButton.textContent = label || (midiEnabled ? "MIDI ON" : "MIDI OUT");
+  midiButton.classList.toggle("is-active", midiEnabled);
+  midiButton.setAttribute("aria-pressed", String(midiEnabled));
+}
+
+async function toggleMidiOutput() {
+  if (midiEnabled) {
+    midiEnabled = false;
+    updateMidiUI("MIDI OUT");
+    showHint("MIDI OUTPUT DISCONNECTED", "⌁", 1400);
+    return;
+  }
+  if (!navigator.requestMIDIAccess) {
+    updateMidiUI("MIDI N/A");
+    showHint("THIS CHROME BUILD DOES NOT OFFER WEB MIDI", "!", 2000);
+    return;
+  }
+  try {
+    midiAccess = await navigator.requestMIDIAccess();
+    midiOutput = [...midiAccess.outputs.values()][0] || null;
+    if (!midiOutput) {
+      updateMidiUI("NO MIDI DEVICE");
+      showHint("CONNECT A MIDI DEVICE, THEN TRY AGAIN", "⌁", 1800);
+      return;
+    }
+    midiEnabled = true;
+    updateMidiUI(`${midiOutput.name || "MIDI"} ON`);
+    showHint(`MIDI OUTPUT · ${midiOutput.name || "CONNECTED"}`, "♬", 1800);
+  } catch (error) {
+    console.warn("MIDI permission was not granted.", error);
+    updateMidiUI("MIDI BLOCKED");
+    showHint("MIDI ACCESS WAS NOT GRANTED", "!", 1600);
+  }
+}
+
 function playWoodTap(velocity = 0.8) {
   if (!audioContext || !masterGain) return;
   const now = audioContext.currentTime;
@@ -1142,7 +1328,7 @@ function playWoodTap(velocity = 0.8) {
   lastInstrumentAt = performance.now();
 }
 
-function playDrumHit(frequency, velocity) {
+function playDrumHit(frequency, velocity, sampleKey = null) {
   if (!audioContext || !masterGain) return;
   const now = audioContext.currentTime;
   const strength = Math.max(0.35, Math.min(1.35, velocity));
@@ -1154,6 +1340,9 @@ function playDrumHit(frequency, velocity) {
   }
   const midi = Math.round(69 + 12 * Math.log2(frequency / 440));
   const drumClass = frequency < 155 ? "kick" : frequency < 390 ? "snare" : "hat";
+  const sampleName = sampleKey === "floor" ? "tom" : sampleKey === "cymbal" ? "crash" : sampleKey === "hat" ? "hat" : sampleKey || drumClass;
+  const sample = instrumentSamples.get(`drums:${sampleName}`);
+  if (sample) playSampleBuffer(sample.buffer, strength, 1, { level: sampleName === "hat" ? 0.13 : sampleName === "crash" ? 0.12 : 0.22, duration: sample.buffer.duration });
   const noiseSource = audioContext.createBufferSource();
   noiseSource.buffer = noiseBuffer;
   const noiseFilter = audioContext.createBiquadFilter();
@@ -1183,14 +1372,15 @@ function playDrumHit(frequency, velocity) {
   }
 }
 
-function playNote(frequency, voice = activeVoice, loopReplay = false, velocity = 1) {
+function playNote(frequency, voice = activeVoice, loopReplay = false, velocity = 1, sampleKey = null) {
   if (!audioContext || !masterGain) return;
   velocity = Math.max(0.42, Math.min(1.35, velocity));
   const selectedGuitarTone = activeMode === "guitar" && voice === "guitar" ? guitarTone : "clean";
   lastInstrumentAt = performance.now();
-  if (recording && !loopReplay) recordedNotes.push({ at: lastInstrumentAt - recordStartedAt, frequency, voice, velocity });
+  if (recording && !loopReplay) recordedNotes.push({ at: lastInstrumentAt - recordStartedAt, frequency, voice, velocity, sampleKey });
+  sendMidiNote(frequency, velocity, voice, sampleKey);
   if (voice === "drums") {
-    playDrumHit(frequency, velocity);
+    playDrumHit(frequency, velocity, sampleKey);
     return;
   }
   const now = audioContext.currentTime;
@@ -1203,6 +1393,8 @@ function playNote(frequency, voice = activeVoice, loopReplay = false, velocity =
   const baseDuration = voice === "piano" ? 2.05 : voice === "bass" ? 1.85 : voice === "synth" ? 1.15 : voice === "metal" ? 0.72 : selectedGuitarTone === "lead" ? 1.75 : selectedGuitarTone === "crunch" ? 1.12 : 1.4;
   const duration = baseDuration * tone.sustain;
   const peak = (voice === "piano" ? 0.28 : voice === "bass" ? 0.29 : voice === "metal" ? 0.3 : voice === "synth" ? 0.2 : selectedGuitarTone === "lead" ? 0.28 : 0.24) * velocity;
+
+  if (["piano", "bass", "guitar", "metal"].includes(voice) && playSampledNote(frequency, voice, velocity, selectedGuitarTone, duration)) return;
 
   envelope.gain.setValueAtTime(0.0001, now);
   envelope.gain.exponentialRampToValueAtTime(peak, now + 0.012);
@@ -1320,7 +1512,7 @@ function stopRecording() {
 function scheduleLoopCycle() {
   if (!loopPlaying) return;
   loopEventTimers = recordedNotes.map((note) => window.setTimeout(() => {
-    if (loopPlaying) playNote(note.frequency, note.voice, true, note.velocity ?? 1);
+    if (loopPlaying) playNote(note.frequency, note.voice, true, note.velocity ?? 1, note.sampleKey);
   }, note.at));
   loopCycleTimer = window.setTimeout(() => {
     loopEventTimers = [];
@@ -1371,6 +1563,95 @@ function toggleToneControls() {
   toneControls.classList.toggle("is-open", open);
   toneControls.setAttribute("aria-hidden", String(!open));
   toneButton.setAttribute("aria-expanded", String(open));
+}
+
+function readPerformancePresets() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem("resonance-performance-presets") || "[]");
+    return Array.isArray(saved) ? saved.filter((preset) => preset && typeof preset.name === "string") : [];
+  } catch { return []; }
+}
+
+function refreshPresetSelect(selectedId = "") {
+  const presets = readPerformancePresets();
+  setupSelect.replaceChildren(new Option("LOAD SETUP", ""));
+  presets.forEach((preset) => setupSelect.add(new Option(preset.name, preset.id)));
+  if (selectedId && presets.some((preset) => preset.id === selectedId)) setupSelect.value = selectedId;
+}
+
+function savePerformanceSetup() {
+  const name = window.prompt("Name this Resonance setup:", "My setup");
+  if (!name?.trim()) return;
+  const presets = readPerformancePresets();
+  const id = globalThis.crypto?.randomUUID?.() || `setup-${Date.now()}`;
+  const preset = {
+    id,
+    name: name.trim().slice(0, 28),
+    tone: { ...tone },
+    sensitivity,
+    scale: activeScaleIndex,
+    guitarTone,
+    tempo,
+  };
+  presets.push(preset);
+  try { window.localStorage.setItem("resonance-performance-presets", JSON.stringify(presets)); }
+  catch { showHint("BROWSER STORAGE IS FULL · SETUP NOT SAVED", "!", 1800); return; }
+  refreshPresetSelect(id);
+  showHint(`SETUP SAVED · ${preset.name.toUpperCase()}`, "✓", 1500);
+}
+
+function loadPerformanceSetup(id) {
+  const preset = readPerformancePresets().find((item) => item.id === id);
+  if (!preset) return;
+  Object.assign(tone, preset.tone || {});
+  setSensitivity(preset.sensitivity ?? sensitivity, false);
+  activeScaleIndex = Math.max(0, Math.min(scaleModes.length - 1, Number(preset.scale) || 0));
+  scaleLabel.textContent = scaleModes[activeScaleIndex].label;
+  setGuitarTone(preset.guitarTone || "clean");
+  setTempo(preset.tempo || 92, false);
+  updateToneUI();
+  if (masterGain && audioContext) masterGain.gain.setTargetAtTime(tone.amp, audioContext.currentTime, 0.04);
+  if (roomGain && audioContext) roomGain.gain.setTargetAtTime(tone.room, audioContext.currentTime, 0.06);
+  showHint(`SETUP LOADED · ${preset.name.toUpperCase()}`, "✓", 1500);
+}
+
+function updateTempoUI() {
+  tempoCopy.textContent = `${tempo} BPM`;
+  metronomeButton.classList.toggle("is-active", metroEnabled);
+  metronomeButton.setAttribute("aria-pressed", String(metroEnabled));
+}
+
+function metronomeTick(beat = 0) {
+  if (!audioContext || !masterGain) return;
+  const now = audioContext.currentTime;
+  const oscillator = audioContext.createOscillator();
+  const envelope = audioContext.createGain();
+  oscillator.type = "sine";
+  oscillator.frequency.value = beat % 4 === 0 ? 1120 : 780;
+  envelope.gain.setValueAtTime(0.0001, now);
+  envelope.gain.exponentialRampToValueAtTime(0.17, now + 0.004);
+  envelope.gain.exponentialRampToValueAtTime(0.0001, now + 0.055);
+  oscillator.connect(envelope).connect(masterGain);
+  oscillator.start(now);
+  oscillator.stop(now + 0.06);
+}
+
+function setMetronome(enabled) {
+  metroEnabled = enabled;
+  if (metroTimer) window.clearInterval(metroTimer);
+  metroTimer = null;
+  if (metroEnabled && audioContext) {
+    let beat = 0;
+    metronomeTick(beat++);
+    metroTimer = window.setInterval(() => metronomeTick(beat++), 60000 / tempo);
+  }
+  updateTempoUI();
+}
+
+function setTempo(value, restart = true) {
+  tempo = Math.max(40, Math.min(220, Math.round(value / 2) * 2));
+  if (metroEnabled && restart) setMetronome(true);
+  updateTempoUI();
 }
 
 function makeString(start, end) {
@@ -1696,6 +1977,12 @@ function updateInstrumentGestures(currentHands, now, hologram = instrumentHologr
       if (now - guitarFretCandidateAt[index] < settleTime || guitarFrets[index] === candidates[index]) continue;
       guitarFrets[index] = candidates[index];
       guitarFretContacts[index] = guitarFretCandidateContacts[index];
+      if ((mode === "guitar" || mode === "metal") && now - guitarStringLastPluckedAt[index] < 900) {
+        const noteFrequency = guitarTuning[index] * 2 ** (candidates[index] / 12);
+        playNote(noteFrequency, mode === "metal" ? "metal" : "guitar", false, 0.68);
+        hologram.pluckString(index, 0.58);
+        guitarNoteCopy.textContent = `${voiceNames[mode]} · LEGATO · ${guitarNoteName(noteFrequency)}`;
+      }
     }
     hologram.setFretting(guitarFretContacts.slice(0, stringCount).filter(Boolean));
 
@@ -1815,7 +2102,7 @@ function updateInstrumentGestures(currentHands, now, hologram = instrumentHologr
         if (!target || now - (instrumentGestureLastPlayed.get(cooldownKey) || -Infinity) < 125) continue;
         instrumentGestureLastPlayed.set(cooldownKey, now);
         const velocity = Math.max(0.46, Math.min(1.25, speed / 900));
-        playNote(frequencies[target.id] || 160, "drums", false, velocity);
+        playNote(frequencies[target.id] || 160, "drums", false, velocity, target.id);
         hologram.hitDrum(target.id, velocity);
         guitarNoteCopy.textContent = `${target.id.toUpperCase()} · HIT`;
         didPlay = true;
@@ -2337,6 +2624,9 @@ async function startStage(mode = "air-strings", sourceButton = startButton) {
     masterGain.connect(dryGain).connect(audioContext.destination);
     masterGain.connect(convolver).connect(roomGain).connect(audioContext.destination);
     await audioContext.resume();
+    loadInstrumentSamples().then(() => {
+      if (isInstrumentMode() && !academyMode) showHint("SAMPLED INSTRUMENTS READY · PLAY LIVE", "♬", 1800);
+    });
     if (["air-strings", "academy"].includes(mode)) startClapDetection(microphoneStream);
     video.classList.add("is-live");
     launchScreen.classList.add("is-dismissed");

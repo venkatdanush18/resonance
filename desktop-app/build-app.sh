@@ -16,6 +16,8 @@ cp "$PROJECT_ROOT/app.js" "$PROJECT_ROOT/index.html" "$PROJECT_ROOT/styles.css" 
   "$PROJECT_ROOT/server.mjs" "$PROJECT_ROOT/favicon.svg" "$PROJECT_ROOT/resonance-mark.svg" \
   "$PROJECT_ROOT/LICENSE" \
   "$APP_FILES_DIR/"
+mkdir -p "$APP_FILES_DIR/public/samples"
+cp -R "$PROJECT_ROOT/public/samples/." "$APP_FILES_DIR/public/samples/"
 cp "$PROJECT_ROOT/desktop-app/launch-resonance.sh" "$RESOURCES_DIR/launch-resonance.sh"
 chmod +x "$RESOURCES_DIR/launch-resonance.sh"
 

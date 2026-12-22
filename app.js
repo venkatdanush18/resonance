@@ -56,8 +56,8 @@ const scaleModes = [
 const hands = new Map();
 const strings = [];
 const voiceButtons = [...document.querySelectorAll("[data-voice]")];
-const voiceNames = { guitar: "GUITAR", synth: "SYNTH", metal: "METAL" };
-const voiceMarks = { guitar: "∿", synth: "⌁", metal: "ϟ" };
+const voiceNames = { guitar: "GUITAR", synth: "SYNTH", metal: "METAL", piano: "PIANO", bass: "BASS", drums: "DRUMS" };
+const voiceMarks = { guitar: "∿", synth: "⌁", metal: "ϟ", piano: "♬", bass: "▰", drums: "◉" };
 let landmarker;
 let poseLandmarker;
 let bodyPose;
@@ -93,6 +93,7 @@ let calibrationRun = null;
 let sensitivity = readSensitivity();
 let fistHoldStartedAt = null;
 let fistClearPerformed = false;
+let fistEdgeHintShown = false;
 let pairCreateArmed = true;
 let lastStringCreatedAt = -Infinity;
 let creationHintShown = false;
@@ -279,7 +280,7 @@ function isClosedFist(landmarks) {
   const curledFingers = [[8, 5], [12, 9], [16, 13], [20, 17]].filter(([tip, mcp]) => {
     return landmarkDistance(landmarks, tip, mcp) < palmWidth(landmarks) * 1.12;
   }).length;
-  return curledFingers >= 3;
+  return curledFingers === 4;
 }
 
 function getPitch(length, degree = 0) {
@@ -360,7 +361,7 @@ function setMusicActive(active) {
   centerMessage.classList.toggle("is-visible", !musicActive && strings.length === 0);
   if (musicActive) {
     setSessionLabel("MUSIC MODE", "is-playing");
-    showHint(strings.length ? "SWIPE ACROSS A STRING TO PLAY" : "PINCH BOTH HANDS · STRETCH · RELEASE", "⌁", 3600);
+    showHint(strings.length ? "SWIPE ACROSS A STRING TO PLAY" : "PINCH BOTH HANDS CLOSE · STRETCH FAR · RELEASE", "⌁", 3600);
   } else {
     setSessionLabel("CLAP TO PLAY", "is-ready");
     showHint("CLAP TO STEP INTO MUSIC MODE", "⌁", 0);
@@ -592,12 +593,57 @@ function playWoodTap(velocity = 0.8) {
   lastInstrumentAt = performance.now();
 }
 
+function playDrumHit(frequency, velocity) {
+  if (!audioContext || !masterGain) return;
+  const now = audioContext.currentTime;
+  const strength = Math.max(0.35, Math.min(1.35, velocity));
+  const noiseLength = Math.round(audioContext.sampleRate * 0.24);
+  const noiseBuffer = audioContext.createBuffer(1, noiseLength, audioContext.sampleRate);
+  const noise = noiseBuffer.getChannelData(0);
+  for (let index = 0; index < noise.length; index += 1) {
+    noise[index] = (Math.random() * 2 - 1) * Math.exp(-index / (audioContext.sampleRate * 0.035));
+  }
+  const midi = Math.round(69 + 12 * Math.log2(frequency / 440));
+  const drumClass = frequency < 155 ? "kick" : frequency < 390 ? "snare" : "hat";
+  const noiseSource = audioContext.createBufferSource();
+  noiseSource.buffer = noiseBuffer;
+  const noiseFilter = audioContext.createBiquadFilter();
+  const noiseGain = audioContext.createGain();
+  noiseFilter.type = drumClass === "hat" ? "highpass" : drumClass === "kick" ? "lowpass" : "bandpass";
+  noiseFilter.frequency.value = drumClass === "hat" ? 6800 : drumClass === "kick" ? 900 : 1900;
+  noiseFilter.Q.value = drumClass === "snare" ? 0.8 : 0.65;
+  const duration = drumClass === "hat" ? 0.065 : drumClass === "kick" ? 0.19 : 0.15;
+  const level = (drumClass === "hat" ? 0.075 : drumClass === "kick" ? 0.11 : 0.16) * strength;
+  noiseGain.gain.setValueAtTime(level, now);
+  noiseGain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+  noiseSource.connect(noiseFilter).connect(noiseGain).connect(masterGain);
+  noiseSource.start(now);
+  noiseSource.stop(now + duration + 0.01);
+
+  if (drumClass !== "hat") {
+    const body = audioContext.createOscillator();
+    const bodyGain = audioContext.createGain();
+    body.type = "sine";
+    body.frequency.setValueAtTime(drumClass === "kick" ? 145 : 196 + (midi % 5) * 12, now);
+    body.frequency.exponentialRampToValueAtTime(drumClass === "kick" ? 46 : 108, now + (drumClass === "kick" ? 0.14 : 0.075));
+    bodyGain.gain.setValueAtTime((drumClass === "kick" ? 0.28 : 0.085) * strength, now);
+    bodyGain.gain.exponentialRampToValueAtTime(0.0001, now + (drumClass === "kick" ? 0.21 : 0.12));
+    body.connect(bodyGain).connect(masterGain);
+    body.start(now);
+    body.stop(now + 0.23);
+  }
+}
+
 function playNote(frequency, voice = activeVoice, loopReplay = false, velocity = 1) {
   if (!audioContext || !masterGain) return;
   velocity = Math.max(0.42, Math.min(1.35, velocity));
   const selectedGuitarTone = activeMode === "guitar" && voice === "guitar" ? guitarTone : "clean";
   lastInstrumentAt = performance.now();
   if (recording && !loopReplay) recordedNotes.push({ at: lastInstrumentAt - recordStartedAt, frequency, voice, velocity });
+  if (voice === "drums") {
+    playDrumHit(frequency, velocity);
+    return;
+  }
   const now = audioContext.currentTime;
   const envelope = audioContext.createGain();
   const filter = audioContext.createBiquadFilter();
@@ -605,15 +651,15 @@ function playNote(frequency, voice = activeVoice, loopReplay = false, velocity =
   const vibratoOscillator = audioContext.createOscillator();
   const vibratoDepth = audioContext.createGain();
   const notes = voice === "metal" ? [0, -7, 7] : [0];
-  const baseDuration = voice === "synth" ? 1.15 : voice === "metal" ? 0.72 : selectedGuitarTone === "lead" ? 1.75 : selectedGuitarTone === "crunch" ? 1.12 : 1.4;
+  const baseDuration = voice === "piano" ? 2.05 : voice === "bass" ? 1.85 : voice === "synth" ? 1.15 : voice === "metal" ? 0.72 : selectedGuitarTone === "lead" ? 1.75 : selectedGuitarTone === "crunch" ? 1.12 : 1.4;
   const duration = baseDuration * tone.sustain;
-  const peak = (voice === "metal" ? 0.3 : voice === "synth" ? 0.2 : selectedGuitarTone === "lead" ? 0.28 : 0.24) * velocity;
+  const peak = (voice === "piano" ? 0.28 : voice === "bass" ? 0.29 : voice === "metal" ? 0.3 : voice === "synth" ? 0.2 : selectedGuitarTone === "lead" ? 0.28 : 0.24) * velocity;
 
   envelope.gain.setValueAtTime(0.0001, now);
   envelope.gain.exponentialRampToValueAtTime(peak, now + 0.012);
   envelope.gain.exponentialRampToValueAtTime(0.0001, now + duration);
   filter.type = "lowpass";
-  const voiceCutoff = voice === "metal" ? 4700 : voice === "synth" ? 3900 : selectedGuitarTone === "lead" ? 5100 : selectedGuitarTone === "crunch" ? 4100 : 3600;
+  const voiceCutoff = voice === "piano" ? 6200 : voice === "bass" ? 1450 : voice === "metal" ? 4700 : voice === "synth" ? 3900 : selectedGuitarTone === "lead" ? 5100 : selectedGuitarTone === "crunch" ? 4100 : 3600;
   filter.frequency.setValueAtTime(voiceCutoff * (0.58 + velocity * 0.38), now);
   filter.frequency.exponentialRampToValueAtTime(Math.max(760, frequency * (1.7 + velocity * 1.45)), now + Math.min(0.28, duration * 0.7));
   filter.Q.value = voice === "metal" ? 1.8 : 0.65;
@@ -622,7 +668,7 @@ function playNote(frequency, voice = activeVoice, loopReplay = false, velocity =
   shaper.oversample = "4x";
   vibratoOscillator.type = "sine";
   vibratoOscillator.frequency.value = voice === "synth" ? 5.1 : 4.6;
-  vibratoDepth.gain.value = tone.vibrato * (voice === "guitar" ? selectedGuitarTone === "lead" ? 0.0034 : 0.0015 : voice === "metal" ? 30 : 24);
+  vibratoDepth.gain.value = tone.vibrato * (voice === "guitar" ? selectedGuitarTone === "lead" ? 0.0034 : 0.0015 : voice === "bass" ? 0.0005 : voice === "piano" ? 0 : voice === "metal" ? 30 : 24);
   vibratoOscillator.connect(vibratoDepth);
   if (voice === "metal" || drive > 0) {
     filter.connect(shaper).connect(envelope).connect(masterGain);
@@ -630,13 +676,26 @@ function playNote(frequency, voice = activeVoice, loopReplay = false, velocity =
     filter.connect(envelope).connect(masterGain);
   }
 
-  if (voice === "guitar") {
+  if (voice === "guitar" || voice === "bass") {
     const pluck = audioContext.createBufferSource();
-    pluck.buffer = createPluckedStringBuffer(frequency, duration);
+    pluck.buffer = createPluckedStringBuffer(voice === "bass" ? frequency * 0.5 : frequency, duration);
     vibratoDepth.connect(pluck.playbackRate);
     pluck.connect(filter);
     pluck.start(now);
     pluck.stop(now + duration + 0.04);
+  } else if (voice === "piano") {
+    const harmonics = [1, 2, 3, 4, 5, 6];
+    const weights = [1, 0.48, 0.24, 0.12, 0.065, 0.03];
+    harmonics.forEach((harmonic, index) => {
+      const oscillator = audioContext.createOscillator();
+      const part = audioContext.createGain();
+      oscillator.type = "sine";
+      oscillator.frequency.setValueAtTime(frequency * harmonic, now);
+      part.gain.value = weights[index];
+      oscillator.connect(part).connect(filter);
+      oscillator.start(now);
+      oscillator.stop(now + duration + 0.04);
+    });
   } else {
     notes.forEach((detune) => {
       const oscillator = audioContext.createOscillator();
@@ -773,12 +832,33 @@ function makeString(start, end) {
     showHint("ONE STRING PER SECOND · RELEASE BOTH HANDS", "⌁", 1600);
     return;
   }
-  strings.push({ id: nextStringId++, start: { ...start }, end: { ...end }, noteCount: 5, sectionVoices: Array(5).fill(activeVoice), lastPlayedAt: 0 });
+  strings.push({ id: nextStringId++, start: { ...start }, end: { ...end }, createdAt: now, noteCount: 5, sectionVoices: Array(5).fill(activeVoice), lastPlayedAt: 0 });
   lastStringCreatedAt = now;
   pairCreateArmed = false;
   creationHintShown = false;
   updateStringCount();
   showHint(`${getPitch(length).label}–${getPitch(length, 4).label} · FIVE NOTES`, "＋", 1800);
+}
+
+function pinchStartDistance() {
+  return Math.max(92, Math.min(155, Math.min(window.innerWidth, window.innerHeight) * 0.18));
+}
+
+function requiredPinchSpread(startGap) {
+  const viewportTarget = Math.max(130, Math.min(230, Math.hypot(window.innerWidth, window.innerHeight) * 0.13));
+  return Math.max(viewportTarget, startGap * 1.55, startGap + 100);
+}
+
+function finishStringDraft() {
+  if (!draft) return false;
+  const finishedDraft = draft;
+  draft = null;
+  if (finishedDraft.hasSpread) {
+    makeString(finishedDraft.maxStart || finishedDraft.start, finishedDraft.maxEnd || finishedDraft.end);
+    return true;
+  }
+  showHint("STRING NOT SET · START CLOSE, THEN STRETCH FARTHER", "↔", 1900);
+  return false;
 }
 
 function updateStringCount() {
@@ -810,12 +890,14 @@ function nearestString(point) {
       match = { string, ...result };
     }
   }
-  return smallestDistance < 40 ? match : null;
+  return smallestDistance < 54 ? match : null;
 }
 
 function isOverTrash(point) {
   const box = trashTarget.getBoundingClientRect();
-  return point.x >= box.left - 20 && point.x <= box.right + 20 && point.y >= box.top - 20 && point.y <= box.bottom + 20;
+  const tolerance = Math.max(82, Math.min(120, window.innerWidth * 0.08));
+  return point.x >= box.left - tolerance && point.x <= box.right + tolerance
+    && point.y >= box.top - tolerance && point.y <= box.bottom + tolerance;
 }
 
 function moveHeldString(point) {
@@ -874,18 +956,19 @@ function beginOneHandPinch(hand, now, moveMode) {
     return;
   }
   hand.pendingGrab = { id: hit.string.id, startedAt: now, mode: "trash" };
-  showHint("HOLD PINCH 1 SECOND TO SELECT", "⌁", 0);
+  trashTarget.classList.add("is-visible");
+  showHint("HOLD PINCH · DRAG STRING INTO BIN", "⌁", 0);
 }
 
 function advancePendingGrab(hand, now) {
   const pending = hand.pendingGrab;
   if (!pending) return;
   const string = strings.find((item) => item.id === pending.id);
-  if (!string || pointSegmentDistance(hand.index, string.start, string.end).distance > 60) {
+  if (!string || pointSegmentDistance(hand.index, string.start, string.end).distance > 88) {
     hand.pendingGrab = null;
     return;
   }
-  if (now - pending.startedAt < 1000) return;
+  if (now - pending.startedAt < 620) return;
   drag = {
     id: pending.id,
     handId: hand.id,
@@ -899,6 +982,8 @@ function advancePendingGrab(hand, now) {
 }
 
 function finishOneHandPinch(hand) {
+  const hadPendingGrab = Boolean(hand.pendingGrab);
+  hand.pendingGrab = null;
   if (hand.uiTarget) {
     hand.uiTarget.classList.remove("is-hovered");
     hand.uiTarget = null;
@@ -920,6 +1005,7 @@ function finishOneHandPinch(hand) {
     drag = null;
     trashTarget.classList.remove("is-visible", "is-targeted");
   }
+  if (hadPendingGrab && !drag) trashTarget.classList.remove("is-visible", "is-targeted");
 }
 
 function segmentCrossing(previous, current, start, end) {
@@ -1198,8 +1284,13 @@ function updateGestureState(currentHands, now) {
     return;
   }
 
-  const twoFists = currentHands.length >= 2 && currentHands[0].closedFist && currentHands[1].closedFist;
-  if (twoFists) {
+  const twoClosedHands = currentHands.length >= 2 && currentHands[0].closedFist && currentHands[1].closedFist;
+  const handsByScreenX = currentHands.slice(0, 2).sort((a, b) => a.palm.x - b.palm.x);
+  const twoOuterFists = twoClosedHands
+    && handsByScreenX[0].palm.x < window.innerWidth * 0.23
+    && handsByScreenX[1].palm.x > window.innerWidth * 0.77;
+  if (twoOuterFists) {
+    fistEdgeHintShown = false;
     if (fistHoldStartedAt === null) {
       fistHoldStartedAt = now;
       fistClearPerformed = false;
@@ -1228,10 +1319,17 @@ function updateGestureState(currentHands, now) {
     fistHoldStartedAt = null;
     fistClearPerformed = false;
   }
+  if (twoClosedHands) {
+    if (!fistEdgeHintShown) {
+      showHint("MOVE ONE FIST TO EACH FAR SIDE TO CLEAR", "↔", 1900);
+      fistEdgeHintShown = true;
+    }
+  } else {
+    fistEdgeHintShown = false;
+  }
 
   if (currentHands.length === 0) {
-    if (draft) makeString(draft.start, draft.end);
-    draft = null;
+    if (draft) finishStringDraft();
     cancelDrag();
     if (now - lastStringCreatedAt >= 1000) {
       pairCreateArmed = true;
@@ -1247,6 +1345,8 @@ function updateGestureState(currentHands, now) {
   const pairPinched = currentHands.length >= 2 && currentHands[0].pinched && currentHands[1].pinched;
 
   if (pairPinched) {
+    const first = currentHands[0];
+    const second = currentHands[1];
     if (!draft && !pairCreateArmed) {
       if (!creationHintShown) {
         showHint("ONE STRING PER SECOND · RELEASE BOTH HANDS", "⌁", 0);
@@ -1260,13 +1360,46 @@ function updateGestureState(currentHands, now) {
       return;
     }
     if (!draft) {
+      const firstStart = first.pinchStart || first.index;
+      const secondStart = second.pinchStart || second.index;
+      const startGap = Math.hypot(firstStart.x - secondStart.x, firstStart.y - secondStart.y);
+      if (startGap > pinchStartDistance()) {
+        if (!creationHintShown) {
+          showHint("RELEASE · PINCH BOTH HANDS CLOSE · THEN STRETCH", "↔", 0);
+          creationHintShown = true;
+        }
+        for (const hand of currentHands) {
+          hand.pendingGrab = null;
+          hand.previousIndex = { ...hand.index };
+          hand.wasPinched = true;
+        }
+        return;
+      }
       cancelDrag();
-      draft = { start: { ...currentHands[0].index }, end: { ...currentHands[1].index }, since: now };
+      draft = {
+        start: { ...firstStart },
+        end: { ...secondStart },
+        startGap,
+        requiredSpread: requiredPinchSpread(startGap),
+        maxGap: startGap,
+        maxStart: { ...firstStart },
+        maxEnd: { ...secondStart },
+        hasSpread: false,
+        since: now,
+      };
       pairCreateArmed = false;
-      showHint("STRETCH YOUR HANDS APART · RELEASE TO SET", "↔", 0);
+      showHint("PINCHES LOCKED · STRETCH FAR APART", "↔", 0);
     }
-    draft.start = { ...currentHands[0].index };
-    draft.end = { ...currentHands[1].index };
+    const currentGap = Math.hypot(first.index.x - second.index.x, first.index.y - second.index.y);
+    if (currentGap >= draft.requiredSpread) draft.hasSpread = true;
+    if (currentGap > draft.maxGap) {
+      draft.maxGap = currentGap;
+      draft.maxStart = { ...first.index };
+      draft.maxEnd = { ...second.index };
+    }
+    draft.start = { ...first.index };
+    draft.end = { ...second.index };
+    if (draft.hasSpread) showHint("STRING READY · RELEASE BOTH HANDS", "＋", 0);
     for (const hand of currentHands) {
       hand.pendingGrab = null;
       hand.previousIndex = { ...hand.index };
@@ -1276,9 +1409,8 @@ function updateGestureState(currentHands, now) {
   }
 
   if (draft) {
-    makeString(draft.start, draft.end);
-    draft = null;
-    showHint(strings.length ? "SWIPE ACROSS A STRING TO PLAY" : "PINCH BOTH HANDS · STRETCH · RELEASE", "⌁", 2400);
+    const created = finishStringDraft();
+    if (created) showHint("SWIPE ACROSS A STRING TO PLAY", "⌁", 2400);
   }
   if (currentHands.length >= 2 && currentHands.every((hand) => !hand.pinched) && now - lastStringCreatedAt >= 1000) {
     pairCreateArmed = true;
@@ -1299,16 +1431,24 @@ function updateGestureState(currentHands, now) {
 }
 
 function drawString(string, now, draftLine = false) {
-  const { start, end } = string;
+  const fullStart = string.start;
+  const fullEnd = string.end;
+  const creationProgress = draftLine || !string.createdAt ? 1 : Math.min(1, Math.max(0, (now - string.createdAt) / 620));
+  const growth = creationProgress >= 1 ? 1 : 1 - (1 - creationProgress) ** 3;
+  const center = { x: (fullStart.x + fullEnd.x) / 2, y: (fullStart.y + fullEnd.y) / 2 };
+  const start = { x: center.x + (fullStart.x - center.x) * growth, y: center.y + (fullStart.y - center.y) * growth };
+  const end = { x: center.x + (fullEnd.x - center.x) * growth, y: center.y + (fullEnd.y - center.y) * growth };
   const length = Math.hypot(end.x - start.x, end.y - start.y) / Math.hypot(window.innerWidth, window.innerHeight);
   const plucked = (string.pluckUntil || 0) > now;
   const pluckIntensity = Math.max(0.42, Math.min(1.35, string.pluckVelocity || 0.75));
+  const forming = !draftLine && creationProgress < 1;
   context.save();
   context.lineCap = "round";
-  context.shadowColor = "rgba(255,255,255,.86)";
-  context.shadowBlur = plucked ? 16 + pluckIntensity * 8 : draftLine ? 10 : 8;
-  context.strokeStyle = draftLine ? "rgba(255,255,255,.62)" : plucked ? "#fff" : "rgba(255,255,255,.9)";
-  context.lineWidth = plucked ? 1.5 + pluckIntensity * 0.55 : draftLine ? 1.35 : 1.5;
+  context.shadowColor = forming ? "rgba(169,226,255,.98)" : "rgba(255,255,255,.86)";
+  context.shadowBlur = plucked ? 16 + pluckIntensity * 8 : forming ? 20 : draftLine ? 10 : 8;
+  context.globalAlpha = forming ? 0.45 + creationProgress * 0.55 : 1;
+  context.strokeStyle = draftLine ? "rgba(255,255,255,.62)" : plucked || forming ? "#fff" : "rgba(255,255,255,.9)";
+  context.lineWidth = plucked ? 1.5 + pluckIntensity * 0.55 : forming ? 1.4 + (1 - creationProgress) * 1.3 : draftLine ? 1.35 : 1.5;
   context.setLineDash(draftLine ? [5, 6] : []);
   context.beginPath();
   context.moveTo(start.x, start.y);
@@ -1337,6 +1477,20 @@ function drawString(string, now, draftLine = false) {
     context.stroke();
   }
   context.setLineDash([]);
+  if (forming) {
+    const pulse = 1 - creationProgress;
+    for (const direction of [-1, 1]) {
+      const t = 0.5 + direction * creationProgress * 0.48;
+      const x = fullStart.x + (fullEnd.x - fullStart.x) * t;
+      const y = fullStart.y + (fullEnd.y - fullStart.y) * t;
+      context.beginPath();
+      context.arc(x, y, 2.2 + pulse * 4, 0, Math.PI * 2);
+      context.fillStyle = "rgba(232,249,255,.95)";
+      context.shadowColor = "rgba(112,208,255,.95)";
+      context.shadowBlur = 18;
+      context.fill();
+    }
+  }
   context.shadowBlur = 0;
   for (const endpoint of [start, end]) {
     context.beginPath();
@@ -1344,7 +1498,7 @@ function drawString(string, now, draftLine = false) {
     context.fillStyle = "rgba(255,255,255,.9)";
     context.fill();
   }
-  if (!draftLine) {
+  if (!draftLine && creationProgress > 0.88) {
     const dx = end.x - start.x;
     const dy = end.y - start.y;
     const pixelLength = Math.hypot(dx, dy);
@@ -1424,9 +1578,11 @@ function drawFrame(now) {
       const pinchRatio = Math.hypot(landmarks[4].x - landmarks[8].x, landmarks[4].y - landmarks[8].y) / palmWidth(landmarks);
       const pinchLimit = sensitivity;
       const pinched = prior.pinched ? pinchRatio < pinchLimit * 1.34 : pinchRatio < pinchLimit;
+      const pinchStart = prior.pinched && prior.pinchStart ? prior.pinchStart : pinched ? { ...indexPoint } : null;
       return {
         id, index: indexPoint, indexAt: prior.indexAt, fingertips, previousFingertips: prior.fingertips,
         palm, palmSpan, tipDepths, previousTipDepths: prior.tipDepths, pinchRatio, pinched,
+        pinchStart,
         openPalm: isOpenPalm(landmarks), closedFist: isClosedFist(landmarks), peaceSign: isPeaceSign(landmarks),
         wasPinched: prior.wasPinched || false, previousIndex: prior.index, uiTarget: prior.uiTarget || null, pendingGrab: prior.pendingGrab || null,
       };

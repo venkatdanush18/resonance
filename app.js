@@ -58,6 +58,14 @@ const strings = [];
 const voiceButtons = [...document.querySelectorAll("[data-voice]")];
 const voiceNames = { guitar: "GUITAR", synth: "SYNTH", metal: "METAL", piano: "PIANO", bass: "BASS", drums: "DRUMS" };
 const voiceMarks = { guitar: "∿", synth: "⌁", metal: "ϟ", piano: "♬", bass: "▰", drums: "◉" };
+const voiceGestureMap = [
+  { key: "point", voice: "guitar", label: "ONE FINGER", matches: (hand) => hand.pointSign },
+  { key: "peace", voice: "synth", label: "V SIGN", matches: (hand) => hand.peaceSign },
+  { key: "rock", voice: "metal", label: "ROCK SIGN", matches: (hand) => hand.rockSign },
+  { key: "open", voice: "piano", label: "OPEN PALM", matches: (hand) => hand.openPalm },
+  { key: "thumb", voice: "bass", label: "THUMBS UP", matches: (hand) => hand.thumbsUp },
+  { key: "fist", voice: "drums", label: "ONE FIST", matches: (hand) => hand.closedFist },
+];
 let landmarker;
 let poseLandmarker;
 let bodyPose;
@@ -84,6 +92,10 @@ let guitarPaletteHoldAt = null;
 let guitarPaletteLastToggleAt = -Infinity;
 let guitarBodyTapLastAt = -Infinity;
 let activeVoice = "guitar";
+let voiceGestureKey = null;
+let voiceGestureStartedAt = 0;
+let voiceGestureAnchor = null;
+let voiceGestureFired = false;
 let voicePaintMode = false;
 let activeScaleIndex = 0;
 let musicActive = false;
@@ -108,6 +120,7 @@ const tone = { amp: 0.68, sustain: 1, room: 0.18, vibrato: 0.42 };
 const guitarTuning = [82.4069, 110, 146.832, 195.998, 246.942, 329.628];
 const guitarStringNames = ["LOW E", "A", "D", "G", "B", "HIGH E"];
 let lastClapAt = 0;
+let pendingClapTimer = null;
 let lastInstrumentAt = 0;
 let noiseFloor = 0.009;
 let previousRms = 0;
@@ -167,6 +180,37 @@ function isPeaceSign(landmarks) {
   const ringFolded = wristDistance(16) < wristDistance(14) * 1.12;
   const pinkyFolded = wristDistance(20) < wristDistance(18) * 1.12;
   return indexOpen && middleOpen && ringFolded && pinkyFolded && landmarkDistance(landmarks, 8, 12) > palmWidth(landmarks) * 0.27;
+}
+
+function isFingerExtended(landmarks, tip, pip) {
+  return landmarkDistance(landmarks, tip, 0) > landmarkDistance(landmarks, pip, 0) * 1.12;
+}
+
+function isFingerCurled(landmarks, tip, mcp) {
+  return landmarkDistance(landmarks, tip, mcp) < palmWidth(landmarks) * 1.2;
+}
+
+function isPointSign(landmarks) {
+  return isFingerExtended(landmarks, 8, 6)
+    && isFingerCurled(landmarks, 12, 9)
+    && isFingerCurled(landmarks, 16, 13)
+    && isFingerCurled(landmarks, 20, 17);
+}
+
+function isRockSign(landmarks) {
+  return isFingerExtended(landmarks, 8, 6)
+    && isFingerCurled(landmarks, 12, 9)
+    && isFingerCurled(landmarks, 16, 13)
+    && isFingerExtended(landmarks, 20, 18);
+}
+
+function isThumbsUp(landmarks) {
+  return isFingerCurled(landmarks, 8, 5)
+    && isFingerCurled(landmarks, 12, 9)
+    && isFingerCurled(landmarks, 16, 13)
+    && isFingerCurled(landmarks, 20, 17)
+    && landmarkDistance(landmarks, 4, 0) > landmarkDistance(landmarks, 3, 0) * 1.1
+    && landmarks[4].y < landmarks[3].y - palmWidth(landmarks) * 0.2;
 }
 
 function bodyVisibility(point) {
@@ -351,6 +395,9 @@ function setSessionLabel(label, state = "") {
 function setMusicActive(active) {
   musicActive = active;
   if (!musicActive) {
+    if (pendingClapTimer !== null) window.clearTimeout(pendingClapTimer);
+    pendingClapTimer = null;
+    lastClapAt = 0;
     draft = null;
     cancelDrag();
     fistHoldStartedAt = null;
@@ -368,6 +415,51 @@ function setMusicActive(active) {
   }
 }
 
+function clearAllStringsByClap() {
+  const hadStrings = strings.length > 0;
+  strings.splice(0, strings.length);
+  draft = null;
+  cancelDrag();
+  lastStringCreatedAt = -Infinity;
+  pairCreateArmed = true;
+  creationHintShown = false;
+  updateStringCount();
+  showHint(hadStrings ? "TWO CLAPS · ALL STRINGS CLEARED" : "TWO CLAPS · NO STRINGS TO CLEAR", "👏", 1900);
+  return hadStrings;
+}
+
+function handleClapSound(now) {
+  if (activeMode !== "air-strings") return;
+  const clapWindow = 720;
+  if (pendingClapTimer !== null && now - lastClapAt <= clapWindow) {
+    window.clearTimeout(pendingClapTimer);
+    pendingClapTimer = null;
+    lastClapAt = 0;
+    micCopy.textContent = clearAllStringsByClap() ? "TWO CLAPS · STRINGS CLEARED" : "TWO CLAPS · NO STRINGS TO CLEAR";
+    return;
+  }
+  if (pendingClapTimer !== null) window.clearTimeout(pendingClapTimer);
+  lastClapAt = now;
+  if (!musicActive) {
+    setMusicActive(true);
+    micCopy.textContent = strings.length ? "CLAP AGAIN TO CLEAR STRINGS" : "MUSIC MODE · CLAP TO PAUSE";
+    pendingClapTimer = window.setTimeout(() => {
+      pendingClapTimer = null;
+      lastClapAt = 0;
+    }, clapWindow);
+    if (strings.length) showHint("CLAP AGAIN TO CLEAR ALL STRINGS", "👏", clapWindow);
+    return;
+  }
+  showHint("CLAP AGAIN TO CLEAR · SINGLE CLAP PAUSES", "👏", clapWindow);
+  pendingClapTimer = window.setTimeout(() => {
+    pendingClapTimer = null;
+    lastClapAt = 0;
+    if (!musicActive) return;
+    setMusicActive(false);
+    micCopy.textContent = "MIC LISTENING FOR A CLAP";
+  }, clapWindow);
+}
+
 function setVoice(voice) {
   if (voice === activeVoice) return;
   activeVoice = voice;
@@ -379,6 +471,47 @@ function setVoice(voice) {
   updateVoicePaintUI();
   const label = voice === "metal" ? "METAL GUITAR" : voice.toUpperCase();
   showHint(voicePaintMode ? `${label} BRUSH · PINCH A SECTION` : `${label} VOICE`, voiceMarks[voice], 1500);
+}
+
+function resetVoiceGesture() {
+  voiceGestureKey = null;
+  voiceGestureStartedAt = 0;
+  voiceGestureAnchor = null;
+  voiceGestureFired = false;
+}
+
+function updateVoiceGesture(currentHands, now) {
+  const bothFists = currentHands.length >= 2 && currentHands.filter((hand) => hand.closedFist).length >= 2;
+  if (activeMode !== "air-strings" || !musicActive || draft || drag || currentHands.some((hand) => hand.pinched) || bothFists) {
+    resetVoiceGesture();
+    return;
+  }
+  let match = null;
+  for (const hand of currentHands) {
+    match = voiceGestureMap.find((gesture) => gesture.matches(hand));
+    if (match) break;
+  }
+  if (!match) {
+    resetVoiceGesture();
+    return;
+  }
+  const matchingHand = currentHands.find((hand) => match.matches(hand));
+  if (match.key !== voiceGestureKey || !voiceGestureAnchor
+    || Math.hypot(matchingHand.palm.x - voiceGestureAnchor.x, matchingHand.palm.y - voiceGestureAnchor.y) > 54) {
+    voiceGestureKey = match.key;
+    voiceGestureStartedAt = now;
+    voiceGestureAnchor = { ...matchingHand.palm };
+    voiceGestureFired = false;
+    showHint(`HOLD ${match.label} · ${voiceNames[match.voice]}`, voiceMarks[match.voice], 0);
+    return;
+  }
+  if (voiceGestureFired || now - voiceGestureStartedAt < 720) return;
+  voiceGestureFired = true;
+  if (activeVoice === match.voice) {
+    showHint(`${voiceNames[match.voice]} VOICE READY`, voiceMarks[match.voice], 1400);
+  } else {
+    setVoice(match.voice);
+  }
 }
 
 function updateVoicePaintUI() {
@@ -1327,6 +1460,7 @@ function updateGestureState(currentHands, now) {
   } else {
     fistEdgeHintShown = false;
   }
+  updateVoiceGesture(currentHands, now);
 
   if (currentHands.length === 0) {
     if (draft) finishStringDraft();
@@ -1584,6 +1718,7 @@ function drawFrame(now) {
         palm, palmSpan, tipDepths, previousTipDepths: prior.tipDepths, pinchRatio, pinched,
         pinchStart,
         openPalm: isOpenPalm(landmarks), closedFist: isClosedFist(landmarks), peaceSign: isPeaceSign(landmarks),
+        pointSign: isPointSign(landmarks), rockSign: isRockSign(landmarks), thumbsUp: isThumbsUp(landmarks),
         wasPinched: prior.wasPinched || false, previousIndex: prior.index, uiTarget: prior.uiTarget || null, pendingGrab: prior.pendingGrab || null,
       };
     });
@@ -1655,10 +1790,8 @@ function startClapDetection(stream) {
     }
     const rms = Math.sqrt(total / samples.length);
     const transient = rms > Math.max(0.075, noiseFloor * 3.6) && rms > previousRms * 1.65 && peak > 0.15;
-    if (activeMode === "air-strings" && transient && performance.now() - lastClapAt > 850 && performance.now() - lastInstrumentAt > 500) {
-      lastClapAt = performance.now();
-      setMusicActive(!musicActive);
-      micCopy.textContent = musicActive ? "CLAP TO PAUSE MUSIC MODE" : "MIC LISTENING FOR A CLAP";
+    if (activeMode === "air-strings" && transient && performance.now() - lastClapAt > 220 && performance.now() - lastInstrumentAt > 500) {
+      handleClapSound(performance.now());
     }
     if (rms < noiseFloor * 2.2) noiseFloor = noiseFloor * 0.94 + rms * 0.06;
     previousRms = previousRms * 0.35 + rms * 0.65;

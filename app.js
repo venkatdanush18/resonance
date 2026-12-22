@@ -2,9 +2,9 @@ const video = document.querySelector("#camera");
 const canvas = document.querySelector("#string-layer");
 const context = canvas.getContext("2d");
 const startButton = document.querySelector("#start-button");
-const guitarModeButton = document.querySelector("#guitar-mode-button");
 const academyModeButton = document.querySelector("#academy-mode-button");
-const modeStartButtons = [startButton, guitarModeButton, academyModeButton];
+const modeStartButtons = [...document.querySelectorAll(".start-button")];
+const defaultStartLabels = new Map(modeStartButtons.map((button) => [button, button.querySelector("[data-start-label]").textContent]));
 const guitarCanvas = document.querySelector("#guitar-hologram");
 const handOcclusionCanvas = document.querySelector("#hand-occlusion");
 const handOcclusionContext = handOcclusionCanvas.getContext("2d");
@@ -15,6 +15,7 @@ const guitarPaletteCopy = document.querySelector("#guitar-palette-copy");
 const guitarToneButtons = [...document.querySelectorAll("[data-guitar-tone]")];
 const launchScreen = document.querySelector("#launch-screen");
 const academyPanel = document.querySelector("#gesture-academy");
+const academyCanvas = document.querySelector("#academy-hologram");
 const academyTitle = document.querySelector("#academy-title");
 const academyEyebrow = document.querySelector("#academy-eyebrow");
 const academyCopy = document.querySelector("#academy-copy");
@@ -22,7 +23,6 @@ const academyStatus = document.querySelector("#academy-status");
 const academyStatusCopy = document.querySelector("#academy-status-copy");
 const academyProgress = document.querySelector("#academy-progress");
 const academyProgressLabel = document.querySelector("#academy-progress-label");
-const academyArt = document.querySelector("#academy-art");
 const academyNextButton = document.querySelector("#academy-next-button");
 const permissionError = document.querySelector("#permission-error");
 const sessionState = document.querySelector("#session-state");
@@ -33,6 +33,8 @@ const hintCopy = document.querySelector("#hint-copy");
 const hintSymbol = document.querySelector("#hint-symbol");
 const gestureCursor = document.querySelector("#gesture-cursor");
 const controlDeck = document.querySelector(".control-deck");
+const instrumentDeckLabel = document.querySelector("#instrument-deck-label");
+const instrumentExitButton = document.querySelector("#instrument-exit");
 const trashTarget = document.querySelector("#trash-target");
 const stringCount = document.querySelector("#string-count");
 const micCopy = document.querySelector("#mic-copy");
@@ -52,7 +54,6 @@ const loopLabel = document.querySelector("#loop-label");
 const toneButton = document.querySelector("#tone-button");
 const toneControls = document.querySelector("#tone-controls");
 const sensitivityCopy = document.querySelector("#sensitivity-copy");
-const voicePaintButton = document.querySelector("#voice-paint-button");
 
 const modelUrl = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
 const poseModelUrl = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
@@ -69,43 +70,39 @@ const strings = [];
 const voiceButtons = [...document.querySelectorAll("[data-voice]")];
 const voiceNames = { guitar: "GUITAR", synth: "SYNTH", metal: "METAL", piano: "PIANO", bass: "BASS", drums: "DRUMS" };
 const voiceMarks = { guitar: "∿", synth: "⌁", metal: "ϟ", piano: "♬", bass: "▰", drums: "◉" };
-const voiceGestureMap = [
-  { key: "point", voice: "guitar", label: "ONE FINGER", matches: (hand) => hand.pointSign },
-  { key: "peace", voice: "synth", label: "V SIGN", matches: (hand) => hand.peaceSign },
-  { key: "rock", voice: "metal", label: "ROCK SIGN", matches: (hand) => hand.rockSign },
-  { key: "open", voice: "piano", label: "OPEN PALM", matches: (hand) => hand.openPalm },
-  { key: "thumb", voice: "bass", label: "THUMBS UP", matches: (hand) => hand.thumbsUp },
-  { key: "fist", voice: "drums", label: "ONE FIST", matches: (hand) => hand.closedFist },
-];
-const academyVoiceArt = {
-  guitar: { title: "Electric guitar", fingers: [0, 1, 0, 0, 0] },
-  synth: { title: "Synthesizer", fingers: [0, 1, 1, 0, 0] },
-  metal: { title: "Metal guitar", fingers: [0, 1, 0, 0, 1] },
-  piano: { title: "Piano", fingers: [1, 1, 1, 1, 1] },
-  bass: { title: "Bass", fingers: [1, 0, 0, 0, 0] },
-  drums: { title: "Drums", fingers: [0, 0, 0, 0, 0] },
+const instrumentInstructions = {
+  guitar: "LEFT HAND FRETS · RIGHT HAND STRUMS",
+  synth: "MOVE ONE FINGER OVER KEYS · PINCH TO PLAY",
+  metal: "LEFT HAND FRETS · ROCK-HORN HAND SWEEPS STRINGS",
+  piano: "TAP INDIVIDUAL KEYS WITH BOTH HANDS",
+  bass: "LEFT HAND FRETS · RIGHT HAND PINCH-PLUCKS",
+  drums: "QUICK DOWNWARD STRIKES ON DRUMS",
 };
+const instrumentEntryMap = [
+  { key: "one", voice: "guitar", label: "ONE FINGER" },
+  { key: "two", voice: "synth", label: "TWO FINGERS" },
+  { key: "three", voice: "metal", label: "THREE FINGERS" },
+  { key: "four", voice: "piano", label: "FOUR FINGERS" },
+  { key: "thumb", voice: "bass", label: "THUMBS UP" },
+  { key: "fist", voice: "drums", label: "FIST" },
+];
+const instrumentModes = new Set(instrumentEntryMap.map((gesture) => gesture.voice));
+function isInstrumentMode() { return instrumentModes.has(activeMode); }
 const academyLessons = [
-  ...voiceGestureMap.map((gesture) => ({
-    type: "voice",
-    id: gesture.voice,
-    category: "INSTRUMENT VOICE",
-    title: `Choose ${voiceNames[gesture.voice]}`,
-    prompt: `Hold the ${gesture.label.toLowerCase()} steady for a moment. This selects ${voiceNames[gesture.voice].toLowerCase()} as the sound for your air strings.`,
-    live: `SHOW ${gesture.label}`,
-    voice: gesture.voice,
-    gesture,
-  })),
+  ...instrumentEntryMap.flatMap((gesture) => [
+    { type: "entry", id: `${gesture.voice}-entry`, voice: gesture.voice, entryKey: gesture.key, gesture: `${gesture.voice}-entry`, category: "ENTER INSTRUMENT", title: `Enter ${voiceNames[gesture.voice]}`, prompt: `Show ${gesture.label.toLowerCase()} with one hand and hold it steady for 0.6 seconds.`, live: `${gesture.label} · HOLD STEADY` },
+    { type: "play", id: `${gesture.voice}-play`, voice: gesture.voice, gesture: `${gesture.voice}-play`, category: "PLAY INSTRUMENT", title: `Play ${voiceNames[gesture.voice]}`, prompt: ({ guitar: "Keep your torso in view. Fretting hand on the neck, strum hand across the strings.", metal: "Keep your left hand on the neck. Make rock horns with the right hand and sweep it across the strings.", bass: "Keep your left hand on the neck. Pinch and release one bass string with your right hand.", synth: "Move one index finger across the keyboard. Pinch when it points at a key.", piano: "Use both hands and tap individual keys with your fingertips.", drums: "Make quick downward hand strikes over the drum pads." })[gesture.voice], live: ({ guitar: "FRET + STRUM", metal: "ROCK HORNS + SWEEP", bass: "PINCH + PLUCK A STRING", synth: "POINT + PINCH A KEY", piano: "TAP PIANO KEYS", drums: "STRIKE A DRUM PAD" })[gesture.voice] },
+  ]),
   {
-    type: "lock", id: "lock", category: "VOICE CONTROL", title: "Lock your instrument",
-    prompt: "Hold three fingers up to lock the current sound. Repeat this pose later to unlock it.",
-    live: "HOLD THREE FINGERS STEADY", fingers: [0, 1, 1, 1, 0],
+    type: "lock", id: "lock", category: "INSTRUMENT CONTROL", title: "Lock the instrument",
+    prompt: "Show two thumbs up for 0.8 seconds. Repeat to unlock your instrument mode.", live: "TWO THUMBS UP · HOLD",
   },
+  { type: "air-return", id: "air-return", category: "AIR STRINGS", title: "Return to Air Strings", prompt: "Raise both open palms into the upper half of the camera and spread them apart. Hold for 0.7 seconds.", live: "RAISE + SPREAD BOTH OPEN PALMS" },
   {
-    type: "create", id: "create", category: "AIR STRINGS", title: "Create a string",
-    prompt: "Start with two pinches close together. Stretch both hands apart, then release. This lesson only practices the gesture; it will not add a playable string.",
-    live: "PINCH CLOSE · STRETCH · RELEASE", fingers: [1, 0, 0, 0, 0],
+    type: "create", id: "create", category: "AIR STRINGS", title: "Create one string",
+    prompt: "Start two pinches close together. Stretch both hands far apart, then release. Practice never adds a string.", live: "TWO PINCHES · CLOSE THEN FAR",
   },
+  { type: "air-play", id: "air-play", category: "AIR STRINGS", title: "Pluck a string", prompt: "Sweep one hand across a string to play it. Different positions along the string play its notes.", live: "SWEEP ACROSS THE PRACTICE STRING" },
   {
     type: "move", id: "move", category: "AIR STRINGS", title: "Move a string",
     prompt: "Hold one palm open. Pinch with the other hand and move it sideways to carry a string.",
@@ -116,16 +113,7 @@ const academyLessons = [
     prompt: "Pinch a string and hold for one second to select it. Move your hand into the white bin at the lower right, then release.",
     live: "PINCH · HOLD 1 SECOND · DROP IN BIN", fingers: [1, 0, 0, 0, 0],
   },
-  {
-    type: "clear", id: "clear", category: "AIR STRINGS", title: "Clear all strings",
-    prompt: "Make two fists. Move them far apart, one to each side of the screen, and hold for two seconds.",
-    live: "TWO FISTS · FAR LEFT + RIGHT · HOLD", fingers: [0, 0, 0, 0, 0], secondFingers: [0, 0, 0, 0, 0],
-  },
-  {
-    type: "clap", id: "clap", category: "SOUND CONTROL", title: "Clear with two claps",
-    prompt: "Make two distinct claps within 0.7 seconds. The microphone listens for the sound; hand distance does not trigger it.",
-    live: "TWO CLAPS · WITHIN 0.7 SECONDS", fingers: [1, 1, 1, 1, 1], secondFingers: [1, 1, 1, 1, 1],
-  },
+  { type: "clear", id: "clear", category: "AIR STRINGS", title: "Clear all strings", prompt: "Make two clear claps. Both must be detected within 0.7 seconds to clear the Air Strings canvas.", live: "TWO CLAPS · WITHIN 0.7 SECONDS" },
 ];
 const voiceLockStatus = document.querySelector("#voice-lock-status");
 let landmarker;
@@ -138,7 +126,9 @@ let masterGain;
 let analyser;
 let roomGain;
 let microphoneStream;
-let guitarHologram;
+let instrumentHologram;
+let academyHologram;
+let visionModule;
 let activeMode = "air-strings";
 let academyMode = false;
 let academyLessonIndex = 0;
@@ -159,6 +149,9 @@ let guitarPaletteHoldAt = null;
 let guitarPaletteLastToggleAt = -Infinity;
 let guitarBodyTapLastAt = -Infinity;
 let activeVoice = "guitar";
+let lastSynthKey = -1;
+const instrumentGestureLastPlayed = new Map();
+const bassTuning = [41.2034, 55, 73.416, 97.998];
 let voiceLocked = false;
 let voiceLockGestureStartedAt = 0;
 let voiceLockGestureAnchor = null;
@@ -167,7 +160,6 @@ let voiceGestureKey = null;
 let voiceGestureStartedAt = 0;
 let voiceGestureAnchor = null;
 let voiceGestureFired = false;
-let voicePaintMode = false;
 let activeScaleIndex = 0;
 let musicActive = false;
 let draft = null;
@@ -289,6 +281,18 @@ function isThumbsUp(landmarks) {
     && isFingerCurled(landmarks, 20, 17)
     && landmarkDistance(landmarks, 4, 0) > landmarkDistance(landmarks, 3, 0) * 1.1
     && landmarks[4].y < landmarks[3].y - palmWidth(landmarks) * 0.2;
+}
+
+function classifyInstrumentPose(landmarks) {
+  if (isThumbsUp(landmarks)) return "thumb";
+  if (isClosedFist(landmarks)) return "fist";
+  const extended = [[8, 6], [12, 10], [16, 14], [20, 18]].map(([tip, joint]) => isFingerExtended(landmarks, tip, joint));
+  const count = extended.filter(Boolean).length;
+  if (count === 1 && extended[0]) return "one";
+  if (count === 2 && extended[0] && extended[1]) return "two";
+  if (count === 3 && extended[0] && extended[1] && extended[2]) return "three";
+  if (count === 4) return "four";
+  return "none";
 }
 
 function bodyVisibility(point) {
@@ -472,6 +476,7 @@ function setSessionLabel(label, state = "") {
 
 function setMusicActive(active) {
   musicActive = active;
+  instrumentDeckLabel.textContent = "AIR STRINGS";
   if (!musicActive) {
     if (pendingClapTimer !== null) window.clearTimeout(pendingClapTimer);
     pendingClapTimer = null;
@@ -484,6 +489,7 @@ function setMusicActive(active) {
     if (loopPlaying) stopLoop();
   }
   centerMessage.classList.toggle("is-visible", !musicActive && strings.length === 0);
+  document.body.classList.toggle("is-air-strings-mode", activeMode === "air-strings");
   if (musicActive) {
     setSessionLabel("MUSIC MODE", "is-playing");
     showHint(strings.length ? "SWIPE ACROSS A STRING TO PLAY" : "PINCH BOTH HANDS CLOSE · STRETCH FAR · RELEASE", "⌁", 3600);
@@ -506,70 +512,6 @@ function clearAllStringsByClap() {
   return hadStrings;
 }
 
-function academyHandMarkup(fingers, x, y, scale = 1) {
-  const extended = fingers || [1, 1, 1, 1, 1];
-  const fingerX = [-32, -16, 0, 16, 32];
-  const digits = fingerX.map((finger, index) => {
-    const length = extended[index] ? 57 : 20;
-    const width = index === 0 ? 7 : 6;
-    return `<path class="academy-hand-line" d="M ${finger} 13 Q ${finger - 1} 7 ${finger - 1} 0 L ${finger - 1} ${-length + 8} Q ${finger - 1} ${-length} ${finger + 5} ${-length} Q ${finger + 11} ${-length} ${finger + 11} ${-length + 8} L ${finger + 11} 18" stroke-width="${width}"/>`;
-  }).join("");
-  return `<g class="academy-hand" transform="translate(${x} ${y}) scale(${scale})"><path class="academy-hand-line academy-palm-line" d="M -37 19 L -37 55 Q -37 69 -24 73 L 24 73 Q 38 69 38 55 L 38 20"/><path class="academy-hand-line" d="M -37 43 Q -52 43 -51 34 Q -50 27 -44 29 L -33 40" stroke-width="8"/>${digits}<path class="academy-hand-line academy-wrist-line" d="M -22 71 L -19 91 M 22 71 L 19 91"/></g>`;
-}
-
-function academyInstrumentMarkup(kind) {
-  if (kind === "guitar" || kind === "bass" || kind === "metal") {
-    const metal = kind === "metal";
-    const body = metal
-      ? "M -47 -15 L -23 -10 L -10 -31 L 1 -15 Q 26 -29 47 -12 L 35 1 L 52 18 L 25 17 L 13 35 L 0 18 L -24 31 L -21 8 L -49 5 L -37 -5 Z"
-      : "M -42 -11 C -58 -35 -29 -44 -14 -26 C 0 -45 34 -37 28 -12 C 54 -1 38 35 16 26 C 0 47 -32 39 -28 14 C -49 13 -57 1 -42 -11 Z";
-    const count = kind === "bass" ? 4 : 6;
-    const stringsMarkup = Array.from({ length: count }, (_, index) => {
-      const offset = index * 4 - (count - 1) * 2;
-      return `<path d="M ${offset} 4 L ${offset + (metal ? 118 : 128)} -119"/>`;
-    }).join("");
-    const fretLines = Array.from({ length: 6 }, (_, index) => {
-      const y = -104 + index * 12;
-      return `<path d="M -15 ${y} L 15 ${y - 8}"/>`;
-    }).join("");
-    return `<g class="academy-instrument-shape academy-${kind}" transform="translate(0 38) rotate(7)"><path class="academy-object-outline" d="M -10 7 L -18 -110 L -22 -124 L 22 -132 L 25 -116 L 15 5"/><path class="academy-object-outline" d="M -22 -124 L -28 -141 L 25 -151 L 30 -135"/>${fretLines}<path class="academy-object-outline" d="${body}"/><ellipse cx="0" cy="-2" rx="12" ry="16"/><path class="academy-object-detail" d="M -23 2 L 24 0 M -19 13 L 20 12 M -11 -20 L 11 -19"/>${stringsMarkup}</g>`;
-  }
-  if (kind === "synth" || kind === "piano") {
-    const piano = kind === "piano";
-    const keys = Array.from({ length: 12 }, (_, index) => `<path d="M ${-73 + index * 12} 38 L ${-73 + index * 12} 88"/>`).join("");
-    const blackKeys = Array.from({ length: 7 }, (_, index) => `<path class="academy-black-key" d="M ${-62 + index * 24} 38 L ${-62 + index * 24} 65"/>`).join("");
-    return `<g class="academy-instrument-shape academy-${kind}" transform="translate(0 0)"><path class="academy-object-outline" d="M -83 36 Q -83 28 -74 28 L 74 28 Q 83 28 83 36 L 83 91 Q 83 98 74 98 L -74 98 Q -83 98 -83 91 Z"/>${keys}${blackKeys}<path class="academy-object-outline" d="M -72 12 L 72 12 L 72 27 L -72 27 Z"/><path class="academy-object-detail" d="M -60 19 L 22 19 M 41 19 L 59 19"/><circle cx="32" cy="19" r="3"/></g>`;
-  }
-  return `<g class="academy-instrument-shape academy-drums"><ellipse class="academy-object-outline" cx="0" cy="43" rx="42" ry="36"/><ellipse class="academy-object-outline" cx="0" cy="43" rx="34" ry="29"/><path class="academy-object-outline" d="M -70 17 L -29 17 L -29 45 L -70 45 Z M 26 7 L 63 7 L 63 43 L 26 43 Z M -51 15 L -51 -18 M 44 5 L 44 -25 M -76 -19 Q -48 -31 -20 -19 M 23 -26 Q 44 -37 67 -26 M -37 -55 Q 0 -70 37 -55 L 27 -50 Q 0 -57 -27 -50 Z"/><path class="academy-object-detail" d="M -51 -18 L -70 -34 M 44 -25 L 66 -37 M -57 48 L -61 91 M 48 44 L 53 87 M -25 73 L -32 96 M 25 73 L 32 96"/></g>`;
-}
-
-function academyArtMarkup(lesson) {
-  const voice = lesson.type === "voice" ? lesson.voice : lesson.type === "lock" ? activeVoice : null;
-  let hands = "";
-  let props = "";
-  if (voice) {
-    const fingers = lesson.type === "lock" ? lesson.fingers : academyVoiceArt[voice].fingers;
-    hands = academyHandMarkup(fingers, 112, 139, 0.86);
-    props = `<g class="academy-instrument" transform="translate(310 127) scale(.68)">${academyInstrumentMarkup(voice)}</g>`;
-  } else if (lesson.type === "create") {
-    hands = `${academyHandMarkup([1, 0, 0, 0, 0], 104, 143, .7)}${academyHandMarkup([1, 0, 0, 0, 0], 240, 143, .7)}`;
-    props = `<path class="academy-string-demo" d="M 113 130 Q 170 118 231 130"/><path class="academy-action-arrow" d="M 143 69 L 83 69 M 83 69 L 94 61 M 83 69 L 94 77 M 201 69 L 261 69 M 261 69 L 250 61 M 261 69 L 250 77"/>`;
-  } else if (lesson.type === "move") {
-    hands = `${academyHandMarkup(lesson.fingers, 105, 143, .7)}${academyHandMarkup(lesson.secondFingers, 240, 143, .7)}`;
-    props = `<path class="academy-string-demo" d="M 89 93 Q 174 82 258 93"/><path class="academy-action-arrow" d="M 128 54 L 229 54 M 229 54 L 218 46 M 229 54 L 218 62"/>`;
-  } else if (lesson.type === "trash") {
-    hands = academyHandMarkup(lesson.fingers, 116, 143, .78);
-    props = `<g class="academy-trash-drawing" transform="translate(291 120)"><path d="M -25 -15 L 25 -15 M -14 -15 L -11 -27 L 11 -27 L 14 -15 M -19 -11 L -15 35 L 15 35 L 19 -11 M -7 -3 L -6 27 M 7 -3 L 6 27"/><path class="academy-action-arrow" d="M -88 -5 L -43 -5 M -43 -5 L -54 -13 M -43 -5 L -54 3"/></g>`;
-  } else if (lesson.type === "clear") {
-    hands = `${academyHandMarkup(lesson.fingers, 67, 146, .66)}${academyHandMarkup(lesson.secondFingers, 362, 146, .66)}`;
-    props = `<path class="academy-action-arrow" d="M 121 66 L 46 66 M 46 66 L 58 58 M 46 66 L 58 74 M 309 66 L 385 66 M 385 66 L 373 58 M 385 66 L 373 74"/>`;
-  } else if (lesson.type === "clap") {
-    hands = `${academyHandMarkup(lesson.fingers, 153, 151, .7)}${academyHandMarkup(lesson.secondFingers, 250, 151, .7)}`;
-    props = `<path class="academy-action-arrow" d="M 185 43 L 203 29 L 221 43 M 191 26 L 203 13 L 215 26"/>`;
-  }
-  return `<svg viewBox="0 0 430 220" role="img" aria-label="White holographic ${lesson.title.toLowerCase()} gesture illustration"><defs><filter id="academy-glow"><feGaussianBlur stdDeviation="2.4" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><g filter="url(#academy-glow)">${props}${hands}</g><circle class="academy-art-orbit" cx="215" cy="110" r="100"/><path class="academy-art-scan" d="M 24 194 L 406 194"/></svg>`;
-}
-
 function setAcademyStatus(message, passed = false) {
   academyStatusCopy.textContent = message;
   academyStatus.classList.toggle("is-success", passed);
@@ -577,8 +519,6 @@ function setAcademyStatus(message, passed = false) {
     academyLessonPassed = true;
     academyNextButton.disabled = false;
     academyNextButton.textContent = academyLessonIndex === academyLessons.length - 1 ? "FINISH ACADEMY" : "NEXT GESTURE";
-    academyArt.classList.remove("is-success");
-    requestAnimationFrame(() => academyArt.classList.add("is-success"));
   }
 }
 
@@ -594,9 +534,15 @@ function showAcademyLesson() {
   academyCopy.textContent = lesson.prompt;
   academyProgressLabel.textContent = `${String(academyLessonIndex + 1).padStart(2, "0")} / ${String(academyLessons.length).padStart(2, "0")}`;
   academyProgress.style.width = `${(academyLessonIndex / academyLessons.length) * 100}%`;
-  academyArt.innerHTML = academyArtMarkup(lesson);
-  academyArt.classList.remove("is-success");
   academyPanel.classList.toggle("is-trash-lesson", lesson.type === "trash");
+  if (lesson.voice) {
+    activeVoice = lesson.voice;
+    activeMode = lesson.voice;
+    academyHologram?.setLesson(lesson.gesture, lesson.voice);
+  } else {
+    activeMode = "air-strings";
+    academyHologram?.setLesson(lesson.id, activeVoice);
+  }
   setAcademyStatus(lesson.live);
 }
 
@@ -607,29 +553,41 @@ function showAcademyComplete() {
   academyCopy.textContent = "You practiced every instrument pose, string action, voice lock, and clap gesture with the live camera.";
   academyProgressLabel.textContent = `${String(academyLessons.length).padStart(2, "0")} / ${String(academyLessons.length).padStart(2, "0")}`;
   academyProgress.style.width = "100%";
-  academyArt.innerHTML = `<svg viewBox="0 0 430 220" role="img" aria-label="Completed gesture training"><circle class="academy-complete-ring" cx="215" cy="110" r="62"/><path class="academy-complete-check" d="M 182 111 L 205 133 L 250 86"/><circle class="academy-art-orbit" cx="215" cy="110" r="100"/></svg>`;
-  academyArt.classList.add("is-success");
   academyPanel.classList.remove("is-trash-lesson");
+  academyHologram?.setLesson("complete", "guitar");
   setAcademyStatus("ALL GESTURES LEARNED", true);
   academyNextButton.disabled = false;
   academyNextButton.textContent = "REPLAY ACADEMY";
 }
 
-function startAcademy() {
+async function startAcademy() {
   academyMode = true;
   academyLessonIndex = 0;
   academyPanel.classList.add("is-open");
   academyPanel.setAttribute("aria-hidden", "false");
   document.body.classList.add("is-academy-mode");
+  try {
+    if (!academyHologram) {
+      const module = await import("./instrument-renderer.js");
+      academyHologram = await module.createInstrumentHologram(academyCanvas, { teaching: true });
+    }
+  } catch (error) {
+    console.error("Could not create the 3D Academy scene", error);
+    setAcademyStatus("3D PRACTICE SCENE COULD NOT LOAD · CHECK YOUR CONNECTION");
+  }
   showAcademyLesson();
   setSessionLabel("GESTURE ACADEMY", "is-ready");
-  showHint("FOLLOW THE WHITE HAND GUIDE", "✧", 0);
 }
 
 function exitAcademy() {
   academyMode = false;
   musicActive = false;
   activeMode = "air-strings";
+  activeVoice = "guitar";
+  selectInstrumentChip("guitar");
+  voiceLocked = false;
+  updateVoiceLockUI();
+  document.body.classList.add("is-air-strings-mode");
   academyPanel.classList.remove("is-open");
   academyPanel.setAttribute("aria-hidden", "true");
   document.body.classList.remove("is-academy-mode");
@@ -646,7 +604,7 @@ function exitAcademy() {
   setSessionLabel("CAMERA OFF");
   modeStartButtons.forEach((button) => {
     button.disabled = false;
-    button.querySelector("[data-start-label]").textContent = button === startButton ? "OPEN AIR STRINGS" : button === guitarModeButton ? "GUITAR MODE" : "GESTURE ACADEMY";
+    button.querySelector("[data-start-label]").textContent = defaultStartLabels.get(button);
   });
 }
 
@@ -662,30 +620,43 @@ function advanceAcademy() {
   else showAcademyLesson();
 }
 
-function holdAcademyGesture(hand, now, statusCopy) {
+function holdAcademyGesture(hand, now, statusCopy, holdTime = 700) {
   if (!academyLessonState.holdStartedAt || !academyLessonState.anchor
     || Math.hypot(hand.palm.x - academyLessonState.anchor.x, hand.palm.y - academyLessonState.anchor.y) > 72) {
     academyLessonState.holdStartedAt = now;
     academyLessonState.anchor = { ...hand.palm };
   }
   const elapsed = now - academyLessonState.holdStartedAt;
-  if (elapsed >= 720) setAcademyStatus("GESTURE RECOGNIZED · NICE HOLD", true);
-  else setAcademyStatus(`${statusCopy} · ${Math.max(1, Math.ceil((720 - elapsed) / 100) / 10).toFixed(1)}S`);
+  if (elapsed >= holdTime) setAcademyStatus("GESTURE RECOGNIZED", true);
+  else setAcademyStatus(`${statusCopy} · ${Math.max(1, Math.ceil((holdTime - elapsed) / 100) / 10).toFixed(1)}S`);
 }
 
 function updateAcademyLesson(currentHands, now) {
   const lesson = academyLessons[academyLessonIndex];
   if (!lesson || academyLessonPassed) return;
-  if (lesson.type === "voice" || lesson.type === "lock") {
-    const candidate = lesson.type === "voice"
-      ? currentHands.find((hand) => lesson.gesture.matches(hand))
-      : currentHands.find((hand) => hand.threeFingerSign);
-    if (candidate) holdAcademyGesture(candidate, now, lesson.live);
-    else {
-      academyLessonState.holdStartedAt = 0;
-      academyLessonState.anchor = null;
-      setAcademyStatus(lesson.live);
+  if (lesson.type === "entry") {
+    const hand = currentHands.find((candidate) => candidate.entryGesture === lesson.entryKey);
+    if (hand) holdAcademyGesture(hand, now, lesson.live, 600);
+    else resetAcademyHold(lesson.live);
+    return;
+  }
+  if (lesson.type === "play") {
+    if (updateInstrumentGestures(currentHands, now, academyHologram, true)) {
+      setAcademyStatus("PLAY GESTURE RECOGNIZED", true);
     }
+    return;
+  }
+  if (lesson.type === "lock") {
+    const thumbs = currentHands.filter((hand) => hand.thumbsUp);
+    if (thumbs.length >= 2) holdAcademyGesture({ palm: { x: (thumbs[0].palm.x + thumbs[1].palm.x) / 2, y: (thumbs[0].palm.y + thumbs[1].palm.y) / 2 } }, now, lesson.live, 800);
+    else resetAcademyHold(lesson.live);
+    return;
+  }
+  if (lesson.type === "air-return") {
+    const palms = currentHands.filter((hand) => hand.openPalm && hand.palm.y < window.innerHeight * 0.55);
+    const spread = palms.length >= 2 && Math.abs(palms[0].palm.x - palms[1].palm.x) > window.innerWidth * 0.24;
+    if (spread) holdAcademyGesture({ palm: { x: (palms[0].palm.x + palms[1].palm.x) / 2, y: (palms[0].palm.y + palms[1].palm.y) / 2 } }, now, lesson.live, 700);
+    else resetAcademyHold(lesson.live);
     return;
   }
   if (lesson.type === "create") {
@@ -701,25 +672,29 @@ function updateAcademyLesson(currentHands, now) {
       }
       if (academyLessonState.startedNear && currentGap >= academyLessonState.requiredSpread) {
         academyLessonState.stretched = true;
-        setAcademyStatus("STRING SHAPE READY · RELEASE BOTH HANDS");
-      } else if (academyLessonState.startedNear) setAcademyStatus("GOOD START · KEEP STRETCHING APART");
-      else setAcademyStatus("START BOTH PINCHES CLOSE TOGETHER");
+        setAcademyStatus("GOOD · RELEASE BOTH HANDS");
+      } else if (academyLessonState.startedNear) setAcademyStatus("KEEP STRETCHING APART");
+      else setAcademyStatus("START BOTH PINCHES CLOSE");
       return;
     }
-    if (academyLessonState.stretched && currentHands.length >= 2 && currentHands.every((hand) => !hand.pinched)) {
-      setAcademyStatus("TWO PINCHES · STRETCH · RELEASE · LEARNED", true);
-    } else if (academyLessonState.startedNear) setAcademyStatus("KEEP BOTH PINCHES · STRETCH FAR · RELEASE");
+    if (academyLessonState.stretched && currentHands.length >= 2 && currentHands.every((hand) => !hand.pinched)) setAcademyStatus("GESTURE RECOGNIZED", true);
+    else resetAcademyHold(lesson.live);
+    return;
+  }
+  if (lesson.type === "air-play") {
+    const hand = currentHands.find((candidate) => candidate.previousIndex);
+    if (!hand) return;
+    const moved = Math.hypot(hand.index.x - hand.previousIndex.x, hand.index.y - hand.previousIndex.y);
+    if (moved > 8 && hand.index.y > window.innerHeight * 0.28 && hand.index.y < window.innerHeight * 0.78) setAcademyStatus("STRING SWIPE RECOGNIZED", true);
     return;
   }
   if (lesson.type === "move") {
     const openHand = currentHands.find((hand) => hand.openPalm);
     const pinchHand = currentHands.find((hand) => hand.pinched);
     if (openHand && pinchHand && openHand.id !== pinchHand.id) {
-      const point = pinchHand.index;
-      if (!academyLessonState.moveAnchor) academyLessonState.moveAnchor = { ...point };
-      const distance = Math.hypot(point.x - academyLessonState.moveAnchor.x, point.y - academyLessonState.moveAnchor.y);
-      if (distance >= 52) setAcademyStatus("OPEN PALM + PINCH MOVE · LEARNED", true);
-      else setAcademyStatus("KEEP THE PALM OPEN · MOVE YOUR PINCH");
+      if (!academyLessonState.moveAnchor) academyLessonState.moveAnchor = { ...pinchHand.index };
+      if (Math.hypot(pinchHand.index.x - academyLessonState.moveAnchor.x, pinchHand.index.y - academyLessonState.moveAnchor.y) > 52) setAcademyStatus("MOVE GESTURE RECOGNIZED", true);
+      else setAcademyStatus("MOVE YOUR PINCH HAND");
     } else {
       academyLessonState.moveAnchor = null;
       setAcademyStatus(lesson.live);
@@ -741,40 +716,31 @@ function updateAcademyLesson(currentHands, now) {
       const inBin = hand.index.x >= zone.left && hand.index.x <= zone.right && hand.index.y >= zone.top && hand.index.y <= zone.bottom;
       trashZone.classList.toggle("is-targeted", academyLessonState.selected && inBin);
       if (academyLessonState.selected && inBin) academyLessonState.enteredBin = true;
-      if (!academyLessonState.selected) setAcademyStatus(`HOLD TO SELECT · ${Math.max(0, (1000 - (now - academyLessonState.pinchStartedAt)) / 1000).toFixed(1)}S`);
-      else setAcademyStatus(academyLessonState.enteredBin ? "IN THE BIN · RELEASE TO DROP" : "SELECTED · MOVE INTO THE WHITE BIN");
+      if (!academyLessonState.selected) setAcademyStatus(`HOLD · ${Math.max(0, (1000 - (now - academyLessonState.pinchStartedAt)) / 1000).toFixed(1)}S`);
+      else setAcademyStatus(academyLessonState.enteredBin ? "IN BIN · RELEASE" : "SELECTED · MOVE TO BIN");
     } else if (academyLessonState.selected && academyLessonState.enteredBin) {
       trashZone.classList.remove("is-targeted");
-      setAcademyStatus("PINCH · DRAG · RELEASE · LEARNED", true);
-    }
-    else {
+      setAcademyStatus("TRASH GESTURE RECOGNIZED", true);
+    } else {
       academyLessonState.dropStarted = false;
       trashZone.classList.remove("is-targeted");
       setAcademyStatus(lesson.live);
     }
     return;
   }
-  if (lesson.type === "clear") {
-    const fists = currentHands.filter((hand) => hand.closedFist).slice(0, 2).sort((a, b) => a.palm.x - b.palm.x);
-    const farApart = fists.length === 2 && fists[0].palm.x < window.innerWidth * .23 && fists[1].palm.x > window.innerWidth * .77;
-    if (!farApart) {
-      academyLessonState.fistsAt = 0;
-      setAcademyStatus(lesson.live);
-      return;
-    }
-    if (!academyLessonState.fistsAt) academyLessonState.fistsAt = now;
-    const elapsed = now - academyLessonState.fistsAt;
-    if (elapsed >= 2000) setAcademyStatus("TWO EDGE FISTS · LEARNED", true);
-    else setAcademyStatus(`HOLD TWO EDGE FISTS · ${(Math.max(0, (2000 - elapsed) / 1000)).toFixed(1)}S`);
-    return;
-  }
+}
+
+function resetAcademyHold(message) {
+  academyLessonState.holdStartedAt = 0;
+  academyLessonState.anchor = null;
+  setAcademyStatus(message);
 }
 
 function handleClapSound(now) {
   if (activeMode !== "air-strings") return;
   const clapWindow = 720;
   if (academyMode) {
-    if (academyLessons[academyLessonIndex]?.type !== "clap" || academyLessonPassed) return;
+    if (academyLessons[academyLessonIndex]?.type !== "clear" || academyLessonPassed) return;
     if (academyClapAt && now - academyClapAt <= clapWindow) {
       academyClapAt = 0;
       lastClapAt = 0;
@@ -822,30 +788,71 @@ function handleClapSound(now) {
 }
 
 function updateVoiceLockUI() {
-  voiceLockStatus.textContent = voiceLocked ? `LOCKED · ${voiceNames[activeVoice]}` : "3 FINGERS · UNLOCKED";
+  voiceLockStatus.textContent = voiceLocked ? `LOCKED · ${voiceNames[activeVoice]}` : "TWO THUMBS · LOCK";
   voiceLockStatus.classList.toggle("is-locked", voiceLocked);
   voiceLockStatus.title = voiceLocked
-    ? "Hold three fingers up to unlock the selected instrument"
-    : "Hold three fingers up to lock the selected instrument";
+    ? "Hold two thumbs up to unlock the selected instrument"
+    : "Hold two thumbs up to lock the selected instrument";
 }
 
-function setVoice(voice) {
+function updateInstrumentEntryStatus(voice) {
+  const hudLabel = document.querySelector(".guitar-hud-eyebrow");
+  if (hudLabel) hudLabel.textContent = `${voiceNames[voice]} · LIVE INSTRUMENT`;
+  if (micCopy) micCopy.textContent = `${voiceNames[voice]} · CAMERA + HANDS TRACKING`;
+}
+
+function enterInstrument(voice) {
+  if (!instrumentModes.has(voice)) return;
   if (voiceLocked && voice !== activeVoice) {
-    showHint(`VOICE LOCKED · THREE FINGERS TO UNLOCK`, "♙", 1400);
+    showHint("INSTRUMENT LOCKED · TWO THUMBS TO UNLOCK", "⊙", 1500);
     return;
   }
-  if (voice === activeVoice) return;
   activeVoice = voice;
+  activeMode = voice;
+  musicActive = true;
+  draft = null;
+  cancelDrag();
+  document.body.classList.add("is-instrument-mode");
+  document.body.classList.remove("is-air-strings-mode");
+  document.body.classList.toggle("is-guitar-mode", ["guitar", "metal"].includes(voice));
+  controlDeck.classList.add("is-visible");
+  instrumentDeckLabel.textContent = "INSTRUMENT";
+  guitarCanvas.classList.add("is-visible");
+  guitarHud.classList.add("is-visible");
+  centerMessage.classList.remove("is-visible");
+  guitarNoteCopy.textContent = voice === "drums" ? "READY" : "READY TO PLAY";
+  guitarFretCopy.textContent = instrumentInstructions[voice];
+  guitarPaletteCopy.textContent = voice === "metal" ? "TWO-HAND TAPPING · METAL VOICE" : voice === "bass" ? "FOUR-STRING BASS · RIGHT HAND PLUCKS" : voice === "guitar" ? "SIX-STRING GUITAR · LEFT HAND FRETS" : voice.toUpperCase();
+  selectInstrumentChip(voice);
+  const stringCount = voice === "bass" ? 4 : ["guitar", "metal"].includes(voice) ? 6 : 0;
+  guitarFrets = Array(stringCount || 6).fill(0);
+  guitarFretCandidates = Array(stringCount || 6).fill(0);
+  guitarFretCandidateAt = Array(stringCount || 6).fill(-Infinity);
+  guitarFretCandidateContacts = Array(stringCount || 6).fill(null);
+  guitarFretContacts = Array(stringCount || 6).fill(null);
+  guitarStringLastPlayedAt = Array(stringCount || 6).fill(0);
+  guitarStringLastPluckedAt = Array(stringCount || 6).fill(-Infinity);
+  lastSynthKey = -1;
+  instrumentGestureLastPlayed.clear();
+  updateVoiceLockUI();
+  updateInstrumentEntryStatus(voice);
+  ensureInstrumentHologram().then(() => instrumentHologram.setInstrument(voice)).catch((error) => {
+    console.error("Could not load the instrument hologram", error);
+    showHint("3D INSTRUMENT COULD NOT LOAD · CHECK CONNECTION", "!", 0);
+  });
+  setSessionLabel(`${voiceNames[voice]} MODE`, "is-playing");
+  showHint(instrumentInstructions[voice], voiceMarks[voice], 2600);
+}
+
+function selectInstrumentChip(voice) {
   for (const button of voiceButtons) {
     const selected = button.dataset.voice === voice;
     button.classList.toggle("is-selected", selected);
     button.setAttribute("aria-pressed", String(selected));
   }
-  updateVoicePaintUI();
-  updateVoiceLockUI();
-  const label = voice === "metal" ? "METAL GUITAR" : voice.toUpperCase();
-  showHint(voicePaintMode ? `${label} BRUSH · PINCH A SECTION` : `${label} VOICE`, voiceMarks[voice], 1500);
 }
+
+function setVoice(voice) { enterInstrument(voice); }
 
 function resetVoiceGesture() {
   voiceGestureKey = null;
@@ -855,53 +862,52 @@ function resetVoiceGesture() {
 }
 
 function updateVoiceLockGesture(currentHands, now) {
-  if (activeMode !== "air-strings" || !musicActive || draft || drag || currentHands.some((hand) => hand.pinched)) {
+  if (!isInstrumentMode() || academyMode || currentHands.length < 2) {
     voiceLockGestureStartedAt = 0;
     voiceLockGestureAnchor = null;
     voiceLockGestureFired = false;
     return false;
   }
-  const lockHand = currentHands.find((hand) => hand.threeFingerSign);
-  if (!lockHand) {
+  const thumbs = currentHands.filter((hand) => hand.thumbsUp).slice(0, 2);
+  if (thumbs.length < 2) {
     voiceLockGestureStartedAt = 0;
     voiceLockGestureAnchor = null;
     voiceLockGestureFired = false;
     return false;
   }
-  if (!voiceLockGestureAnchor || Math.hypot(lockHand.palm.x - voiceLockGestureAnchor.x, lockHand.palm.y - voiceLockGestureAnchor.y) > 54) {
+  const lockPoint = { x: (thumbs[0].palm.x + thumbs[1].palm.x) / 2, y: (thumbs[0].palm.y + thumbs[1].palm.y) / 2 };
+  if (!voiceLockGestureAnchor || Math.hypot(lockPoint.x - voiceLockGestureAnchor.x, lockPoint.y - voiceLockGestureAnchor.y) > 72) {
     voiceLockGestureStartedAt = now;
-    voiceLockGestureAnchor = { ...lockHand.palm };
+    voiceLockGestureAnchor = lockPoint;
     voiceLockGestureFired = false;
-    showHint(voiceLocked ? "HOLD THREE FINGERS · UNLOCK VOICE" : "HOLD THREE FINGERS · LOCK VOICE", "Ⅲ", 0);
+    showHint(voiceLocked ? "TWO THUMBS UP · HOLD TO UNLOCK" : "TWO THUMBS UP · HOLD TO LOCK", "⊙", 0);
     return true;
   }
-  if (!voiceLockGestureFired && now - voiceLockGestureStartedAt >= 720) {
+  if (!voiceLockGestureFired && now - voiceLockGestureStartedAt >= 800) {
     voiceLockGestureFired = true;
     voiceLocked = !voiceLocked;
     updateVoiceLockUI();
-    showHint(voiceLocked ? `${voiceNames[activeVoice]} VOICE LOCKED` : "VOICE UNLOCKED", "Ⅲ", 1600);
+    showHint(voiceLocked ? `${voiceNames[activeVoice]} MODE LOCKED` : "INSTRUMENT UNLOCKED", "⊙", 1600);
   }
   return true;
 }
 
 function updateVoiceGesture(currentHands, now) {
-  const bothFists = currentHands.length >= 2 && currentHands.filter((hand) => hand.closedFist).length >= 2;
-  if (activeMode !== "air-strings" || !musicActive || voiceLocked || draft || drag || currentHands.some((hand) => hand.pinched) || bothFists) {
+  if (academyMode || (!isInstrumentMode() && activeMode !== "air-strings") || !musicActive || draft || drag || currentHands.some((hand) => hand.pinched)) {
     resetVoiceGesture();
     return;
   }
-  let match = null;
-  for (const hand of currentHands) {
-    match = voiceGestureMap.find((gesture) => gesture.matches(hand));
-    if (match) break;
-  }
-  if (!match) {
+  if (currentHands.filter((hand) => hand.openPalm).length >= 2 || currentHands.filter((hand) => hand.thumbsUp).length >= 2) {
     resetVoiceGesture();
     return;
   }
-  const matchingHand = currentHands.find((hand) => match.matches(hand));
-  if (match.key !== voiceGestureKey || !voiceGestureAnchor
-    || Math.hypot(matchingHand.palm.x - voiceGestureAnchor.x, matchingHand.palm.y - voiceGestureAnchor.y) > 54) {
+  const match = instrumentEntryMap.find((gesture) => currentHands.some((hand) => hand.entryGesture === gesture.key));
+  if (!match || match.voice === activeMode || voiceLocked && match.voice !== activeVoice) {
+    resetVoiceGesture();
+    return;
+  }
+  const matchingHand = currentHands.find((hand) => hand.entryGesture === match.key);
+  if (match.key !== voiceGestureKey || !voiceGestureAnchor || Math.hypot(matchingHand.palm.x - voiceGestureAnchor.x, matchingHand.palm.y - voiceGestureAnchor.y) > 72) {
     voiceGestureKey = match.key;
     voiceGestureStartedAt = now;
     voiceGestureAnchor = { ...matchingHand.palm };
@@ -909,34 +915,40 @@ function updateVoiceGesture(currentHands, now) {
     showHint(`HOLD ${match.label} · ${voiceNames[match.voice]}`, voiceMarks[match.voice], 0);
     return;
   }
-  if (voiceGestureFired || now - voiceGestureStartedAt < 720) return;
+  if (voiceGestureFired || now - voiceGestureStartedAt < 600) return;
   voiceGestureFired = true;
-  if (activeVoice === match.voice) {
-    showHint(`${voiceNames[match.voice]} VOICE READY`, voiceMarks[match.voice], 1400);
-  } else {
-    setVoice(match.voice);
+  enterInstrument(match.voice);
+}
+
+function updateAirReturnGesture(currentHands, now) {
+  if (!isInstrumentMode() || academyMode) return false;
+  const palms = currentHands.filter((hand) => hand.openPalm && hand.palm.y < window.innerHeight * 0.55).slice(0, 2);
+  const spread = palms.length >= 2 && Math.abs(palms[0].palm.x - palms[1].palm.x) > window.innerWidth * 0.24;
+  if (!spread) {
+    voiceGestureStartedAt = 0;
+    voiceGestureAnchor = null;
+    voiceGestureFired = false;
+    return false;
   }
-}
-
-function updateVoicePaintUI() {
-  voicePaintButton.classList.toggle("is-painting", voicePaintMode);
-  voicePaintButton.setAttribute("aria-pressed", String(voicePaintMode));
-  voicePaintButton.textContent = voicePaintMode ? `PAINTING · ${voiceNames[activeVoice]}` : "PAINT SECTIONS";
-  voicePaintButton.title = voicePaintMode
-    ? `Pinch a note section to assign ${voiceNames[activeVoice].toLowerCase()}`
-    : "Choose a voice, then pinch this to paint a note section";
-}
-
-function toggleVoicePaint() {
-  voicePaintMode = !voicePaintMode;
-  updateVoicePaintUI();
-  showHint(voicePaintMode ? `PINCH A SECTION · ${voiceNames[activeVoice]} BRUSH` : "SECTION PAINT OFF", voicePaintMode ? voiceMarks[activeVoice] : "⌁", 1700);
+  const anchor = { x: (palms[0].palm.x + palms[1].palm.x) / 2, y: (palms[0].palm.y + palms[1].palm.y) / 2 };
+  if (voiceGestureKey !== "air-return" || !voiceGestureAnchor || Math.hypot(anchor.x - voiceGestureAnchor.x, anchor.y - voiceGestureAnchor.y) > 75) {
+    voiceGestureKey = "air-return";
+    voiceGestureStartedAt = now;
+    voiceGestureAnchor = anchor;
+    voiceGestureFired = false;
+    showHint("RAISE + SPREAD BOTH OPEN PALMS · HOLD", "⌁", 0);
+    return true;
+  }
+  if (!voiceGestureFired && now - voiceGestureStartedAt >= 700) {
+    voiceGestureFired = true;
+    returnToAirStrings();
+  }
+  return true;
 }
 
 for (const button of voiceButtons) {
   button.addEventListener("click", () => setVoice(button.dataset.voice));
 }
-voicePaintButton.addEventListener("click", toggleVoicePaint);
 
 document.querySelector("#help-button").addEventListener("click", () => {
   guidePanel.classList.add("is-open");
@@ -1478,14 +1490,6 @@ function beginOneHandPinch(hand, now, moveMode) {
   }
   const hit = nearestString(hand.index);
   if (!hit) return;
-  if (voicePaintMode && !moveMode) {
-    const section = Math.min(4, Math.floor(hit.t * 5));
-    hit.string.sectionVoices ||= Array(5).fill(hit.string.voice || "guitar");
-    hit.string.sectionVoices[section] = activeVoice;
-    const note = getPitch(Math.hypot(hit.string.end.x - hit.string.start.x, hit.string.end.y - hit.string.start.y) / Math.hypot(window.innerWidth, window.innerHeight), section).label;
-    showHint(`${note} · ${voiceNames[activeVoice]} ASSIGNED`, voiceMarks[activeVoice], 1500);
-    return;
-  }
   if (moveMode) {
     drag = { id: hit.string.id, handId: hand.id, mode: "move", previous: { ...hand.index }, original: { start: { ...hit.string.start }, end: { ...hit.string.end } } };
     trashTarget.classList.add("is-visible");
@@ -1614,170 +1618,212 @@ function pointInPolygon(point, polygon) {
   return inside;
 }
 
-function updateGuitarPaletteGesture(currentHands, now, stringSegments) {
-  const showingTwo = currentHands.some((hand) => hand.peaceSign
-    && stringSegments.every((segment) => pointSegmentDistance(hand.palm, segment.start, segment.end).distance > 78));
-  if (!showingTwo) {
-    guitarPaletteHoldAt = null;
-    return;
-  }
-  if (guitarPaletteHoldAt === null) guitarPaletteHoldAt = now;
-  if (now - guitarPaletteHoldAt < 720 || now - guitarPaletteLastToggleAt < 1150) return;
-  guitarPaletteLastToggleAt = now;
-  guitarPaletteHoldAt = now;
-  const nextPalette = guitarHologram?.getPalette() === "blue" ? "white" : "blue";
-  guitarHologram?.setPalette(nextPalette);
-  guitarPaletteCopy.textContent = `${nextPalette === "blue" ? "ICE BLUE" : "PEARL WHITE"} · SHOW ✌ TO SWITCH`;
-  showHint(`${nextPalette === "blue" ? "ICE BLUE" : "PEARL WHITE"} HOLOGRAM`, "✦", 1300);
-}
-
-function tryGuitarBodyTap(hand, now) {
-  if (!hand?.tipDepths || !hand.previousTipDepths || !hand.fingertips || !hand.previousFingertips) return;
-  if (now - guitarBodyTapLastAt < 360) return;
-  const bodyOutline = guitarHologram.getBodyOutline();
-  const currentTips = hand.fingertips.slice(0, 2);
-  const previousTips = hand.previousFingertips.slice(0, 2);
-  if (currentTips.length < 2 || previousTips.length < 2) return;
-  const bothInside = currentTips.every((point) => pointInPolygon(point, bodyOutline));
-  if (!bothInside) return;
-  const fingertipGap = Math.hypot(currentTips[0].x - currentTips[1].x, currentTips[0].y - currentTips[1].y);
-  if (fingertipGap > hand.palmSpan * 0.68) return;
-  const depthApproach = hand.tipDepths.every((depth, index) => hand.previousTipDepths[index] - depth > 0.013);
-  const elapsed = Math.max(16, now - (hand.previousIndexAt || now));
-  const entrySpeed = currentTips.reduce((sum, point, index) => sum + Math.hypot(point.x - previousTips[index].x, point.y - previousTips[index].y), 0) * 500 / elapsed;
-  const wasBothInside = previousTips.every((point) => pointInPolygon(point, bodyOutline));
-  const quickDoubleFingerEntry = !wasBothInside && entrySpeed > 185;
-  if (!depthApproach && !quickDoubleFingerEntry) return;
-  const velocity = Math.max(0.48, Math.min(1.3, 0.56 + entrySpeed / 1050));
-  guitarBodyTapLastAt = now;
-  playWoodTap(velocity);
-  guitarHologram.triggerBodyTap();
-  guitarNoteCopy.textContent = "WOOD BODY · TAP";
-}
-
-function updateGuitarModeGestures(currentHands, now) {
-  if (!guitarHologram) return;
-  const fretHand = currentHands.find((hand) => hand.id === "left");
-  const strumHand = currentHands.find((hand) => hand.id === "right");
-  const handGap = fretHand?.palm && strumHand?.palm
-    ? Math.hypot(fretHand.palm.x - strumHand.palm.x, fretHand.palm.y - strumHand.palm.y)
-    : 0;
-  const torsoVisible = Boolean(bodyPose && now - bodyPoseSeenAt < 340 && bodyPose.confidence > 0.34);
-  guitarPoseReady = Boolean(fretHand && strumHand && torsoVisible && handGap > 112);
-  if (!guitarPoseReady) {
-    guitarPaletteHoldAt = null;
-    guitarFrets = Array(6).fill(0);
-    guitarFretCandidates = Array(6).fill(0);
-    guitarFretCandidateAt = Array(6).fill(-Infinity);
-    guitarFretCandidateContacts = Array(6).fill(null);
-    guitarFretContacts = Array(6).fill(null);
-    guitarHologram.setFretting([]);
-    guitarFretCopy.textContent = torsoVisible
-      ? "HOLD LEFT HAND AT NECK · RIGHT BY BODY"
-      : "KEEP SHOULDERS + TORSO IN CAMERA";
-    if (guitarNoteCopy.textContent === "WOOD BODY · TAP") guitarNoteCopy.textContent = "GUITAR READY";
-    return;
-  }
-
-  const mixPoint = (point, target, amount) => ({
-    x: point.x * (1 - amount) + target.x * amount,
-    y: point.y * (1 - amount) + target.y * amount,
-  });
-  const neckAnchor = mixPoint(fretHand.palm, bodyPose.neckRest, 0.08);
-  const bodyAnchor = mixPoint(strumHand.palm, bodyPose.bodyRest, 0.12);
-  guitarHologram.setPose({
-    neck: neckAnchor,
-    body: bodyAnchor,
-    torso: { leftShoulder: bodyPose.leftShoulder, rightShoulder: bodyPose.rightShoulder },
-  });
-  const stringSegments = guitarHologram.getStringSegments();
-  updateGuitarPaletteGesture(currentHands, now, stringSegments);
-  const rawFrets = Array(6).fill(0);
-  const rawContacts = Array(6).fill(null);
-  const possibleContacts = [];
-  const fretTouchRadius = Math.max(13, Math.min(29, fretHand.palmSpan * 0.34));
-  for (const [fingerIndex, finger] of (fretHand.fingertips || []).entries()) {
-    stringSegments.forEach((segment, stringIndex) => {
-      const hit = pointSegmentDistance(finger, segment.start, segment.end);
-      if (hit.t <= 0.67 && hit.distance <= fretTouchRadius) {
-        possibleContacts.push({ ...hit, fingerIndex, stringIndex, fret: fretForPosition(hit.t) });
-      }
-    });
-  }
-  const usedFingers = new Set();
-  const usedStrings = new Set();
-  possibleContacts.sort((a, b) => a.distance - b.distance).forEach((contact) => {
-    if (usedFingers.has(contact.fingerIndex) || usedStrings.has(contact.stringIndex)) return;
-    usedFingers.add(contact.fingerIndex);
-    usedStrings.add(contact.stringIndex);
-    rawFrets[contact.stringIndex] = contact.fret;
-    rawContacts[contact.stringIndex] = contact;
-  });
-
-  for (let stringIndex = 0; stringIndex < guitarFrets.length; stringIndex += 1) {
-    if (rawFrets[stringIndex] !== guitarFretCandidates[stringIndex]) {
-      guitarFretCandidates[stringIndex] = rawFrets[stringIndex];
-      guitarFretCandidateAt[stringIndex] = now;
-      guitarFretCandidateContacts[stringIndex] = rawContacts[stringIndex];
-    } else if (rawContacts[stringIndex]) {
-      guitarFretCandidateContacts[stringIndex] = rawContacts[stringIndex];
-    }
-    const settleTime = guitarFretCandidates[stringIndex] === 0 ? 135 : 85;
-    if (now - guitarFretCandidateAt[stringIndex] < settleTime || guitarFrets[stringIndex] === guitarFretCandidates[stringIndex]) continue;
-    const previousFret = guitarFrets[stringIndex];
-    const nextFret = guitarFretCandidates[stringIndex];
-    guitarFrets[stringIndex] = nextFret;
-    guitarFretContacts[stringIndex] = guitarFretCandidateContacts[stringIndex];
-    if (now - guitarStringLastPluckedAt[stringIndex] < 820) {
-      const frequency = guitarTuning[stringIndex] * 2 ** (nextFret / 12);
-      const technique = nextFret > previousFret ? "HAMMER-ON" : "PULL-OFF";
-      playNote(frequency, "guitar", false, 0.62);
-      guitarHologram.pluckString(stringIndex, 0.68);
-      guitarStringLastPlayedAt[stringIndex] = now;
-      guitarStringLastPluckedAt[stringIndex] = now;
-      guitarLastNote = `${guitarStringNames[stringIndex]} · ${guitarNoteName(frequency)} · ${technique}`;
-      guitarNoteCopy.textContent = guitarLastNote;
-    }
-  }
-  guitarHologram.setFretting(guitarFretContacts.filter(Boolean));
-  const frets = guitarFrets;
-  guitarFretCopy.textContent = frets.some((fret) => fret > 0)
-    ? `FRETTED · ${frets.map((fret, index) => fret > 0 ? `${guitarStringNames[index]} ${fret}` : "").filter(Boolean).join(" · ")} · STRUM TO PLAY`
-    : "LEFT HAND FRETS · RIGHT STRUMS · TAP WOOD";
-  tryGuitarBodyTap(strumHand, now);
-
-  const strums = [];
-  const hand = strumHand;
-  if (!hand.pinched && hand.previousIndex) {
-    const distanceMoved = Math.hypot(hand.index.x - hand.previousIndex.x, hand.index.y - hand.previousIndex.y);
-    if (distanceMoved >= 3) {
-      const elapsed = Math.max(16, now - (hand.previousIndexAt || now));
-      const velocity = Math.max(0.42, Math.min(1.35, 0.46 + (distanceMoved * 1000 / elapsed) / 1650));
-      stringSegments.forEach((segment, stringIndex) => {
-        const crossing = segmentCrossing(hand.previousIndex, hand.index, segment.start, segment.end);
-        const currentHit = pointSegmentDistance(hand.index, segment.start, segment.end);
-        const previousDistance = pointSegmentDistance(hand.previousIndex, segment.start, segment.end).distance;
-        const crossingInStrumZone = crossing && crossing.stringT >= 0.5;
-        const sweptClose = currentHit.distance < 23 && currentHit.t >= 0.5 && previousDistance > currentHit.distance + 1;
-        if ((crossingInStrumZone || sweptClose) && now - guitarStringLastPlayedAt[stringIndex] > 100) {
-          strums.push({ stringIndex, movementT: crossingInStrumZone ? crossing.movementT : 0.5, velocity });
-          guitarStringLastPlayedAt[stringIndex] = now;
-        }
+function updateInstrumentPose(currentHands, now, hologram, mode) {
+  const torsoVisible = Boolean(bodyPose && now - bodyPoseSeenAt < 450 && bodyPose.confidence > 0.28);
+  if (["guitar", "metal", "bass"].includes(mode)) {
+    const fretHand = currentHands.find((hand) => hand.id === "left");
+    const playHand = currentHands.find((hand) => hand.id === "right");
+    if (fretHand && playHand) {
+      hologram.setPose({
+        neck: fretHand.palm,
+        body: playHand.palm,
+        torso: torsoVisible ? { leftShoulder: bodyPose.leftShoulder, rightShoulder: bodyPose.rightShoulder } : undefined,
       });
     }
+    guitarPoseReady = Boolean(torsoVisible && fretHand && playHand && Math.hypot(fretHand.palm.x - playHand.palm.x, fretHand.palm.y - playHand.palm.y) > 105);
+    return guitarPoseReady;
+  }
+  if (!torsoVisible) {
+    const visibleHands = currentHands.filter((hand) => hand.palm);
+    if (!visibleHands.length) return false;
+    const center = visibleHands.reduce((sum, hand) => ({ x: sum.x + hand.palm.x / visibleHands.length, y: sum.y + hand.palm.y / visibleHands.length }), { x: 0, y: 0 });
+    hologram.setPose({ center, shoulderSpan: Math.min(window.innerWidth, window.innerHeight) * 0.33 });
+    return visibleHands.length >= (mode === "synth" ? 1 : 1);
+  }
+  const offset = mode === "drums" ? 0.2 : 0.28;
+  hologram.setPose({
+    center: { x: bodyPose.bodyRest.x, y: bodyPose.bodyRest.y + bodyPose.shoulderSpan * offset },
+    shoulderSpan: bodyPose.shoulderSpan,
+  });
+  return true;
+}
+
+function updateInstrumentGestures(currentHands, now, hologram = instrumentHologram, practice = false) {
+  const mode = practice ? academyLessons[academyLessonIndex]?.voice : activeMode;
+  if (!hologram || !instrumentModes.has(mode)) return false;
+  const poseReady = updateInstrumentPose(currentHands, now, hologram, mode);
+  if (!poseReady) {
+    if (!practice && currentHands.length) {
+      const message = ["guitar", "metal", "bass"].includes(mode) ? "SHOW TORSO · LEFT HAND NECK · RIGHT HAND BODY" : "KEEP YOUR TORSO IN VIEW";
+      showHint(message, voiceMarks[mode], 0);
+    }
+    return false;
   }
 
-  strums.sort((a, b) => a.movementT - b.movementT);
-  strums.forEach(({ stringIndex, velocity }, order) => {
-    const frequency = guitarTuning[stringIndex] * 2 ** (frets[stringIndex] / 12);
-    window.setTimeout(() => {
-      playNote(frequency, "guitar", false, velocity);
-      guitarHologram.pluckString(stringIndex, velocity);
-    }, order * 13);
-    guitarStringLastPluckedAt[stringIndex] = now;
-    guitarLastNote = `${guitarStringNames[stringIndex]} · ${guitarNoteName(frequency)} · FRET ${frets[stringIndex]}`;
-  });
-  if (strums.length) guitarNoteCopy.textContent = guitarLastNote;
+  if (["guitar", "metal", "bass"].includes(mode)) {
+    const fretHand = currentHands.find((hand) => hand.id === "left");
+    const playHand = currentHands.find((hand) => hand.id === "right");
+    if (!fretHand || !playHand) return false;
+    const stringSegments = hologram.getStringSegments();
+    const stringCount = stringSegments.length;
+    const candidates = Array(stringCount).fill(0);
+    const contacts = Array(stringCount).fill(null);
+    const possible = [];
+    const fretTouchRadius = Math.max(16, Math.min(34, fretHand.palmSpan * 0.38));
+    for (const [fingerIndex, finger] of (fretHand.fingertips || []).entries()) {
+      stringSegments.forEach((segment, stringIndex) => {
+        const hit = pointSegmentDistance(finger, segment.start, segment.end);
+        if (hit.t <= 0.72 && hit.distance <= fretTouchRadius) possible.push({ ...hit, fingerIndex, stringIndex, fret: fretForPosition(hit.t) });
+      });
+    }
+    const usedFingers = new Set();
+    const usedStrings = new Set();
+    possible.sort((a, b) => a.distance - b.distance).forEach((contact) => {
+      if (usedFingers.has(contact.fingerIndex) || usedStrings.has(contact.stringIndex)) return;
+      usedFingers.add(contact.fingerIndex);
+      usedStrings.add(contact.stringIndex);
+      candidates[contact.stringIndex] = contact.fret;
+      contacts[contact.stringIndex] = contact;
+    });
+
+    for (let index = 0; index < stringCount; index += 1) {
+      if (candidates[index] !== guitarFretCandidates[index]) {
+        guitarFretCandidates[index] = candidates[index];
+        guitarFretCandidateAt[index] = now;
+        guitarFretCandidateContacts[index] = contacts[index];
+      } else if (contacts[index]) guitarFretCandidateContacts[index] = contacts[index];
+      const settleTime = candidates[index] === 0 ? 150 : 90;
+      if (now - guitarFretCandidateAt[index] < settleTime || guitarFrets[index] === candidates[index]) continue;
+      guitarFrets[index] = candidates[index];
+      guitarFretContacts[index] = guitarFretCandidateContacts[index];
+    }
+    hologram.setFretting(guitarFretContacts.slice(0, stringCount).filter(Boolean));
+
+    if (mode === "bass") {
+      if (playHand.pinched && !playHand.wasPinched) {
+        let best = null;
+        stringSegments.forEach((segment, index) => {
+          const hit = pointSegmentDistance(playHand.index, segment.start, segment.end);
+          if (hit.distance < 56 && (!best || hit.distance < best.distance)) best = { index, ...hit };
+        });
+        if (best) {
+          const tuning = [41.2034, 55, 73.416, 97.998];
+          const frequency = tuning[best.index] * 2 ** ((guitarFrets[best.index] || 0) / 12);
+          playNote(frequency, "bass", false, 0.86);
+          hologram.pluckString(best.index, 0.92);
+          guitarNoteCopy.textContent = `BASS · ${guitarNoteName(frequency)}`;
+          return true;
+        }
+      }
+      return false;
+    }
+
+    const useMetalSweep = mode === "metal";
+    const allowedHand = useMetalSweep ? playHand.rockSign : playHand.openPalm;
+    if (!allowedHand || !playHand.previousIndex) return false;
+    const distanceMoved = Math.hypot(playHand.index.x - playHand.previousIndex.x, playHand.index.y - playHand.previousIndex.y);
+    if (distanceMoved < 3) return false;
+    const elapsed = Math.max(16, now - (playHand.previousIndexAt || now));
+    const velocity = Math.max(0.48, Math.min(1.3, 0.46 + (distanceMoved * 1000 / elapsed) / 1650));
+    const crossed = [];
+    stringSegments.forEach((segment, index) => {
+      const crossing = segmentCrossing(playHand.previousIndex, playHand.index, segment.start, segment.end);
+      const currentHit = pointSegmentDistance(playHand.index, segment.start, segment.end);
+      const previousDistance = pointSegmentDistance(playHand.previousIndex, segment.start, segment.end).distance;
+      if (((crossing && crossing.stringT >= 0.38) || (currentHit.distance < 24 && previousDistance > currentHit.distance + 1))
+        && now - guitarStringLastPlayedAt[index] > 110) {
+        crossed.push({ index, t: crossing?.stringT ?? currentHit.t });
+        guitarStringLastPlayedAt[index] = now;
+      }
+    });
+    crossed.sort((a, b) => a.t - b.t).forEach(({ index }, order) => {
+      const tuning = mode === "bass" ? [41.2034, 55, 73.416, 97.998] : guitarTuning;
+      const frequency = tuning[index] * 2 ** ((guitarFrets[index] || 0) / 12);
+      window.setTimeout(() => {
+        playNote(frequency, mode === "metal" ? "metal" : "guitar", false, velocity);
+        hologram.pluckString(index, velocity);
+      }, order * 12);
+      guitarStringLastPluckedAt[index] = now;
+      guitarNoteCopy.textContent = `${voiceNames[mode]} · ${guitarNoteName(frequency)}`;
+    });
+    return crossed.length > 0;
+  }
+
+  if (mode === "synth") {
+    const hand = currentHands.find((candidate) => candidate.id === "right") || currentHands[0];
+    if (!hand) return false;
+    const target = hologram.hitTest(hand.index, hologram.getKeyTargets());
+    if (!hand.pinched) {
+      lastSynthKey = -1;
+      hologram.releaseKeys();
+      return false;
+    }
+    if (!target) {
+      lastSynthKey = -1;
+      hologram.releaseKeys();
+      return false;
+    }
+    if (target.index === lastSynthKey) return false;
+    lastSynthKey = target.index;
+    const frequency = 130.8128 * 2 ** (target.index / 12);
+    playNote(frequency, "synth", false, 0.92);
+    hologram.playKey(target.index, 0.92);
+    guitarNoteCopy.textContent = `SYNTH · ${guitarNoteName(frequency)}`;
+    return true;
+  }
+
+  if (mode === "piano") {
+    const targets = hologram.getKeyTargets();
+    let didPlay = false;
+    for (const hand of currentHands) {
+      for (let fingerIndex = 0; fingerIndex < hand.fingertips.length; fingerIndex += 1) {
+        const finger = hand.fingertips[fingerIndex];
+        const previous = hand.previousFingertips?.[fingerIndex];
+        if (!previous) continue;
+        const depthDown = hand.previousTipDepths?.[fingerIndex] - hand.tipDepths?.[fingerIndex] > 0.013;
+        const screenDown = finger.y - previous.y > 11;
+        const cooldownKey = `piano-${hand.id}-${fingerIndex}`;
+        if ((!depthDown && !screenDown) || now - (instrumentGestureLastPlayed.get(cooldownKey) || -Infinity) < 145) continue;
+        const target = hologram.hitTest(finger, targets);
+        if (!target) continue;
+        instrumentGestureLastPlayed.set(cooldownKey, now);
+        const frequency = 130.8128 * 2 ** (target.index / 12);
+        playNote(frequency, "piano", false, 0.76);
+        hologram.playKey(target.index, 0.76);
+        guitarNoteCopy.textContent = `PIANO · ${guitarNoteName(frequency)}`;
+        didPlay = true;
+      }
+    }
+    return didPlay;
+  }
+
+  if (mode === "drums") {
+    const targets = hologram.getDrumTargets();
+    const frequencies = { kick: 78, snare: 240, tom: 150, floor: 110, cymbal: 6400, hat: 5200 };
+    let didPlay = false;
+    for (const hand of currentHands) {
+      for (let fingerIndex = 0; fingerIndex < hand.fingertips.length; fingerIndex += 1) {
+        const finger = hand.fingertips[fingerIndex];
+        const previous = hand.previousFingertips?.[fingerIndex];
+        if (!previous) continue;
+        const depthHit = hand.previousTipDepths?.[fingerIndex] - hand.tipDepths?.[fingerIndex] > 0.016;
+        const speed = Math.hypot(finger.x - previous.x, finger.y - previous.y) * 1000 / Math.max(16, now - (hand.previousIndexAt || now));
+        const downHit = finger.y - previous.y > 8 && speed > 270;
+        if (!depthHit && !downHit) continue;
+        const target = hologram.hitTest(finger, targets);
+        const cooldownKey = `drum-${hand.id}-${fingerIndex}`;
+        if (!target || now - (instrumentGestureLastPlayed.get(cooldownKey) || -Infinity) < 125) continue;
+        instrumentGestureLastPlayed.set(cooldownKey, now);
+        const velocity = Math.max(0.46, Math.min(1.25, speed / 900));
+        playNote(frequencies[target.id] || 160, "drums", false, velocity);
+        hologram.hitDrum(target.id, velocity);
+        guitarNoteCopy.textContent = `${target.id.toUpperCase()} · HIT`;
+        didPlay = true;
+      }
+    }
+    return didPlay;
+  }
+  return false;
 }
 
 function updateGestureState(currentHands, now) {
@@ -1817,8 +1863,16 @@ function updateGestureState(currentHands, now) {
     return;
   }
 
-  if (activeMode === "guitar") {
-    updateGuitarModeGestures(currentHands, now);
+  if (isInstrumentMode()) {
+    if (updateVoiceLockGesture(currentHands, now)) resetVoiceGesture();
+    else if (!updateAirReturnGesture(currentHands, now)) {
+      updateVoiceGesture(currentHands, now);
+      if (isInstrumentMode()) updateInstrumentGestures(currentHands, now, instrumentHologram);
+    }
+    for (const hand of currentHands) {
+      hand.previousIndex = { ...hand.index };
+      hand.wasPinched = hand.pinched;
+    }
     return;
   }
 
@@ -1832,51 +1886,15 @@ function updateGestureState(currentHands, now) {
     return;
   }
 
-  const twoClosedHands = currentHands.length >= 2 && currentHands[0].closedFist && currentHands[1].closedFist;
-  const handsByScreenX = currentHands.slice(0, 2).sort((a, b) => a.palm.x - b.palm.x);
-  const twoOuterFists = twoClosedHands
-    && handsByScreenX[0].palm.x < window.innerWidth * 0.23
-    && handsByScreenX[1].palm.x > window.innerWidth * 0.77;
-  if (twoOuterFists) {
-    fistEdgeHintShown = false;
-    if (fistHoldStartedAt === null) {
-      fistHoldStartedAt = now;
-      fistClearPerformed = false;
-    }
-    const elapsed = now - fistHoldStartedAt;
-    if (!fistClearPerformed && elapsed >= 2000) {
-      const hadStrings = strings.length > 0;
-      strings.splice(0, strings.length);
-      draft = null;
-      cancelDrag();
-      updateStringCount();
-      fistClearPerformed = true;
-      showHint(hadStrings ? "ALL STRINGS CLEARED" : "NO STRINGS TO CLEAR", "⌫", 1700);
-    } else if (!fistClearPerformed) {
-      const secondsLeft = Math.max(1, Math.ceil((2000 - elapsed) / 1000));
-      showHint(`HOLD TWO FISTS · ${secondsLeft} SEC`, "✊", 0);
-    }
+  updateVoiceGesture(currentHands, now);
+  if (isInstrumentMode()) {
+    updateInstrumentGestures(currentHands, now, instrumentHologram);
     for (const hand of currentHands) {
-      hand.pendingGrab = null;
       hand.previousIndex = { ...hand.index };
-      hand.wasPinched = false;
+      hand.wasPinched = hand.pinched;
     }
     return;
   }
-  if (fistHoldStartedAt !== null) {
-    fistHoldStartedAt = null;
-    fistClearPerformed = false;
-  }
-  if (twoClosedHands) {
-    if (!fistEdgeHintShown) {
-      showHint("MOVE ONE FIST TO EACH FAR SIDE TO CLEAR", "↔", 1900);
-      fistEdgeHintShown = true;
-    }
-  } else {
-    fistEdgeHintShown = false;
-  }
-  if (updateVoiceLockGesture(currentHands, now)) resetVoiceGesture();
-  else updateVoiceGesture(currentHands, now);
 
   if (currentHands.length === 0) {
     if (draft) finishStringDraft();
@@ -2094,12 +2112,15 @@ function drawString(string, now, draftLine = false) {
 
 function drawFrame(now) {
   context.clearRect(0, 0, window.innerWidth, window.innerHeight);
-  if (guitarHologram) guitarHologram.render(now);
-  for (const string of strings) drawString(string, now);
-  if (draft) drawString(draft, now, true);
+  if (instrumentHologram && isInstrumentMode() && !academyMode) instrumentHologram.render(now);
+  if (academyHologram && academyMode) academyHologram.render(now);
+  if (activeMode === "air-strings" && !academyMode) {
+    for (const string of strings) drawString(string, now);
+    if (draft) drawString(draft, now, true);
+  }
   if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && landmarker) {
     const result = landmarker.detectForVideo(video, now);
-    if (activeMode === "guitar" && poseLandmarker && now - lastPoseDetectionAt >= 66) {
+    if (poseLandmarker && now - lastPoseDetectionAt >= 66) {
       lastPoseDetectionAt = now;
       try {
         const poseResult = poseLandmarker.detectForVideo(video, now);
@@ -2110,7 +2131,7 @@ function drawFrame(now) {
         bodyPose = null;
       }
     }
-    drawHandOcclusion(result.landmarks || [], now);
+    drawHandOcclusion([]);
     collectCalibrationFrame(result.landmarks || []);
     const previous = new Map(trackedHands.map((hand) => [hand.id, hand]));
     const next = (result.landmarks || []).map((landmarks, index) => {
@@ -2123,7 +2144,7 @@ function drawFrame(now) {
         return smoothPoint(prior.fingertips?.[fingerIndex], pointFromLandmark(landmarks[landmarkIndex]));
       });
       const palm = smoothPoint(prior.palm, pointFromLandmark(landmarks[9]));
-      const tipDepths = [landmarks[8].z, landmarks[12].z];
+      const tipDepths = [8, 12, 16, 20].map((landmarkIndex) => landmarks[landmarkIndex].z);
       const palmSpan = Math.hypot(pointFromLandmark(landmarks[5]).x - pointFromLandmark(landmarks[17]).x, pointFromLandmark(landmarks[5]).y - pointFromLandmark(landmarks[17]).y);
       const pinchRatio = Math.hypot(landmarks[4].x - landmarks[8].x, landmarks[4].y - landmarks[8].y) / palmWidth(landmarks);
       const pinchLimit = sensitivity;
@@ -2135,7 +2156,7 @@ function drawFrame(now) {
         pinchStart,
         openPalm: isOpenPalm(landmarks), closedFist: isClosedFist(landmarks), peaceSign: isPeaceSign(landmarks),
         pointSign: isPointSign(landmarks), rockSign: isRockSign(landmarks), thumbsUp: isThumbsUp(landmarks),
-        threeFingerSign: isThreeFingerSign(landmarks),
+        entryGesture: classifyInstrumentPose(landmarks),
         wasPinched: prior.wasPinched || false, previousIndex: prior.index, uiTarget: prior.uiTarget || null, pendingGrab: prior.pendingGrab || null,
       };
     });
@@ -2149,6 +2170,7 @@ function drawFrame(now) {
 
 async function loadHandTracker() {
   const vision = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs");
+  visionModule = vision;
   const fileset = await vision.FilesetResolver.forVisionTasks(wasmUrl);
   const options = {
     baseOptions: { modelAssetPath: modelUrl, delegate: "GPU" },
@@ -2165,7 +2187,7 @@ async function loadHandTracker() {
     options.baseOptions.delegate = "CPU";
     landmarker = await vision.HandLandmarker.createFromOptions(fileset, options);
   }
-  if (activeMode === "guitar") {
+  if (!poseLandmarker) {
     const poseOptions = {
       baseOptions: { modelAssetPath: poseModelUrl, delegate: "GPU" },
       runningMode: "VIDEO",
@@ -2217,10 +2239,48 @@ function startClapDetection(stream) {
   requestAnimationFrame(monitor);
 }
 
+async function ensureInstrumentHologram() {
+  if (!instrumentHologram) {
+    const module = await import("./instrument-renderer.js");
+    instrumentHologram = await module.createInstrumentHologram(guitarCanvas);
+  }
+  instrumentHologram.setInstrument(isInstrumentMode() ? activeMode : activeVoice);
+  return instrumentHologram;
+}
+
 async function initializeGuitarMode() {
-  const module = await import("./guitar-renderer.js");
-  guitarHologram = await module.createGuitarHologram(guitarCanvas);
+  await ensureInstrumentHologram();
   guitarCanvas.classList.add("is-visible");
+}
+
+async function returnToAirStrings() {
+  if (!isInstrumentMode()) return;
+  try {
+    if (!microphoneStream?.getAudioTracks().length) {
+      const audioOnlyStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: true }, video: false });
+      audioOnlyStream.getAudioTracks().forEach((track) => microphoneStream?.addTrack(track));
+      startClapDetection(audioOnlyStream);
+    }
+  } catch (error) {
+    console.warn("Air Strings needs microphone access for clap controls", error);
+    showHint("ALLOW MICROPHONE ACCESS TO RETURN TO AIR STRINGS", "!", 0);
+    return;
+  }
+  activeMode = "air-strings";
+  activeVoice = "guitar";
+  voiceLocked = false;
+  updateVoiceLockUI();
+  instrumentDeckLabel.textContent = "AIR STRINGS";
+  selectInstrumentChip("guitar");
+  musicActive = false;
+  document.body.classList.remove("is-instrument-mode", "is-guitar-mode");
+  document.body.classList.add("is-air-strings-mode");
+  guitarCanvas.classList.remove("is-visible");
+  guitarHud.classList.remove("is-visible");
+  controlDeck.classList.remove("is-guitar-mode");
+  centerMessage.classList.toggle("is-visible", strings.length === 0);
+  setSessionLabel("CLAP TO PLAY", "is-ready");
+  showHint("AIR STRINGS · CLAP TO PLAY", "⌁", 2200);
 }
 
 function updateGuitarHud(frets = guitarFrets) {
@@ -2249,16 +2309,18 @@ async function startStage(mode = "air-strings", sourceButton = startButton) {
   const enteringAcademy = mode === "academy";
   academyMode = enteringAcademy;
   activeMode = enteringAcademy ? "air-strings" : mode;
+  if (mode === "air-strings") {
+    activeVoice = "guitar";
+    selectInstrumentChip("guitar");
+  }
   modeStartButtons.forEach((button) => {
     button.disabled = true;
-    button.querySelector("[data-start-label]").textContent = button === sourceButton
-      ? "OPENING CAMERA…"
-      : button === guitarModeButton ? "GUITAR MODE" : button === academyModeButton ? "GESTURE ACADEMY" : "OPEN AIR STRINGS";
+    button.querySelector("[data-start-label]").textContent = button === sourceButton ? "OPENING CAMERA…" : defaultStartLabels.get(button);
   });
   permissionError.textContent = "";
   try {
     microphoneStream = await navigator.mediaDevices.getUserMedia({
-      audio: mode !== "guitar" ? { echoCancellation: true, noiseSuppression: false, autoGainControl: true } : false,
+      audio: ["air-strings", "academy"].includes(mode) ? { echoCancellation: true, noiseSuppression: false, autoGainControl: true } : false,
       video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 60 } },
     });
     video.srcObject = microphoneStream;
@@ -2275,34 +2337,37 @@ async function startStage(mode = "air-strings", sourceButton = startButton) {
     masterGain.connect(dryGain).connect(audioContext.destination);
     masterGain.connect(convolver).connect(roomGain).connect(audioContext.destination);
     await audioContext.resume();
-    if (mode !== "guitar") startClapDetection(microphoneStream);
+    if (["air-strings", "academy"].includes(mode)) startClapDetection(microphoneStream);
     video.classList.add("is-live");
     launchScreen.classList.add("is-dismissed");
-    document.body.classList.toggle("is-guitar-mode", mode === "guitar");
+    document.body.classList.toggle("is-instrument-mode", isInstrumentMode());
+    document.body.classList.toggle("is-guitar-mode", ["guitar", "metal"].includes(mode));
+    document.body.classList.toggle("is-air-strings-mode", mode === "air-strings");
     document.body.classList.toggle("is-academy-mode", enteringAcademy);
-    guitarCanvas.classList.toggle("is-visible", mode === "guitar" && Boolean(guitarHologram));
-    guitarHud.classList.toggle("is-visible", mode === "guitar");
-    controlDeck.classList.toggle("is-guitar-mode", mode === "guitar");
+    guitarCanvas.classList.toggle("is-visible", isInstrumentMode() && Boolean(instrumentHologram));
+    guitarHud.classList.toggle("is-visible", isInstrumentMode());
+    controlDeck.classList.toggle("is-guitar-mode", ["guitar", "metal"].includes(mode));
     controlDeck.classList.toggle("is-visible", !enteringAcademy);
-    musicActive = mode === "guitar" || enteringAcademy;
+    musicActive = isInstrumentMode() || enteringAcademy;
     centerMessage.classList.toggle("is-visible", mode === "air-strings" && strings.length === 0);
-    if (mode === "guitar") {
-      guitarFrets = Array(6).fill(0);
-      guitarStringLastPlayedAt = Array(6).fill(0);
-      guitarStringLastPluckedAt = Array(6).fill(-Infinity);
-      guitarFretCandidates = Array(6).fill(0);
-      guitarFretCandidateAt = Array(6).fill(-Infinity);
-      guitarFretCandidateContacts = Array(6).fill(null);
-      guitarFretContacts = Array(6).fill(null);
+    if (isInstrumentMode()) {
+      selectInstrumentChip(mode);
+      const stringCount = mode === "bass" ? 4 : 6;
+      guitarFrets = Array(stringCount).fill(0);
+      guitarStringLastPlayedAt = Array(stringCount).fill(0);
+      guitarStringLastPluckedAt = Array(stringCount).fill(-Infinity);
+      guitarFretCandidates = Array(stringCount).fill(0);
+      guitarFretCandidateAt = Array(stringCount).fill(-Infinity);
+      guitarFretCandidateContacts = Array(stringCount).fill(null);
+      guitarFretContacts = Array(stringCount).fill(null);
       guitarLastNote = "OPEN STRINGS";
       guitarPoseReady = false;
       guitarPaletteHoldAt = null;
       guitarBodyTapLastAt = -Infinity;
-      guitarHologram?.setPalette("blue");
-      guitarPaletteCopy.textContent = "ICE BLUE · SHOW ✌ TO SWITCH";
-      setGuitarTone("clean");
+      guitarPaletteCopy.textContent = instrumentInstructions[mode];
+      if (mode === "guitar" || mode === "metal") setGuitarTone(mode === "metal" ? "crunch" : "clean");
       updateGuitarHud();
-      micCopy.textContent = "TORSO + HANDS TRACKING · LEFT FRET / RIGHT STRUM";
+      updateInstrumentEntryStatus(mode);
     } else if (enteringAcademy) {
       micCopy.textContent = "LIVE CAMERA + MIC · FOLLOW WHITE HAND GUIDE";
       startAcademy();
@@ -2310,18 +2375,18 @@ async function startStage(mode = "air-strings", sourceButton = startButton) {
       micCopy.textContent = "MIC LISTENING FOR A CLAP";
     }
     if (!enteringAcademy) setSessionLabel("LOADING HAND TRACKING");
-    if (!enteringAcademy) showHint(mode === "guitar" ? "KEEP TORSO IN VIEW · LEFT HAND NECK · RIGHT BODY" : "CLAP TO STEP INTO MUSIC MODE", mode === "guitar" ? "ϟ" : "⌁", 0);
+    if (!enteringAcademy) showHint(isInstrumentMode() ? instrumentInstructions[mode] : "CLAP TO STEP INTO MUSIC MODE", isInstrumentMode() ? voiceMarks[mode] : "⌁", 0);
     requestAnimationFrame(drawFrame);
-    if (mode === "guitar") {
+    if (isInstrumentMode()) {
       initializeGuitarMode().catch((error) => {
-        console.error("Could not create the Guitar Mode hologram", error);
+        console.error("Could not create the instrument hologram", error);
         setSessionLabel("3D RENDERER UNAVAILABLE");
         showHint("CHECK YOUR INTERNET CONNECTION TO LOAD THE HOLOGRAM", "!", 0);
       });
     }
     try {
       await loadHandTracker();
-      setSessionLabel(enteringAcademy ? "GESTURE ACADEMY · LIVE" : mode === "guitar" ? "GUITAR MODE" : "CLAP TO PLAY", mode === "guitar" ? "is-playing" : "is-ready");
+      setSessionLabel(enteringAcademy ? "GESTURE ACADEMY · LIVE" : isInstrumentMode() ? `${voiceNames[mode]} MODE` : "CLAP TO PLAY", isInstrumentMode() ? "is-playing" : "is-ready");
       calibrationButton.disabled = enteringAcademy;
       calibrationButton.classList.toggle("is-visible", !enteringAcademy);
       scaleLabel.textContent = scaleModes[activeScaleIndex].label;
@@ -2332,7 +2397,7 @@ async function startStage(mode = "air-strings", sourceButton = startButton) {
       console.error("Hand tracking failed to load", error);
       setSessionLabel("TRACKING UNAVAILABLE");
       if (enteringAcademy) setAcademyStatus("HAND TRACKING DID NOT LOAD · CHECK YOUR CONNECTION");
-      showHint(mode === "guitar" ? "BODY + HAND TRACKING COULD NOT LOAD · CHECK YOUR CONNECTION" : "HAND TRACKING COULD NOT LOAD · CHECK YOUR CONNECTION", "!", 0);
+      showHint(isInstrumentMode() ? "BODY + HAND TRACKING COULD NOT LOAD · CHECK YOUR CONNECTION" : "HAND TRACKING COULD NOT LOAD · CHECK YOUR CONNECTION", "!", 0);
     }
   } catch (error) {
     academyMode = false;
@@ -2340,22 +2405,23 @@ async function startStage(mode = "air-strings", sourceButton = startButton) {
     console.error("Could not start the camera and microphone", error);
     const permissionDenied = error.name === "NotAllowedError" || error.name === "SecurityError";
     permissionError.textContent = permissionDenied
-      ? mode === "guitar" ? "Camera access is needed. Allow it in Chrome, then try again." : "Camera and microphone access are needed. Allow them in Chrome, then try again."
+      ? ["air-strings", "academy"].includes(mode) ? "Camera and microphone access are needed for this mode. Allow them in Chrome, then try again." : "Camera access is needed. Allow it in Chrome, then try again."
       : "Could not open the camera. Check that it is connected and not being used by another app.";
     modeStartButtons.forEach((button) => {
       button.disabled = false;
-      button.querySelector("[data-start-label]").textContent = button === sourceButton
-        ? "TRY AGAIN"
-        : button === guitarModeButton ? "GUITAR MODE" : button === academyModeButton ? "GESTURE ACADEMY" : "OPEN AIR STRINGS";
+      button.querySelector("[data-start-label]").textContent = button === sourceButton ? "TRY AGAIN" : defaultStartLabels.get(button);
     });
   }
 }
 
 startButton.addEventListener("click", () => startStage("air-strings", startButton));
-guitarModeButton.addEventListener("click", () => startStage("guitar", guitarModeButton));
+document.querySelectorAll("[data-launch-instrument]").forEach((button) => {
+  button.addEventListener("click", () => startStage(button.dataset.launchInstrument, button));
+});
 academyModeButton.addEventListener("click", () => startStage("academy", academyModeButton));
 academyNextButton.addEventListener("click", advanceAcademy);
 document.querySelector("#academy-home-button").addEventListener("click", exitAcademy);
+instrumentExitButton.addEventListener("click", returnToAirStrings);
 window.addEventListener("resize", resizeCanvas);
 window.addEventListener("keydown", (event) => {
   if (event.key === "Escape") closeGuide();
@@ -2367,5 +2433,4 @@ scaleLabel.textContent = scaleModes[activeScaleIndex].label;
 updateSensitivityUI();
 updateToneUI();
 updateRecordingUI();
-updateVoicePaintUI();
 

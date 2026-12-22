@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#090b0d" />
-    <meta name="description" content="Resonance is a camera-driven gesture instrument. Draw, pluck, and shape sound in the air." />
+    <meta name="description" content="Resonance is a camera-driven music instrument with six gesture-playable 3D instrument modes." />
     <title>Resonance</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -18,10 +18,12 @@
     <main class="stage" aria-label="Resonance gesture synth">
       <video id="camera" class="camera" autoplay muted playsinline aria-label="Mirrored live camera view"></video>
       <canvas id="string-layer" class="string-layer" aria-hidden="true"></canvas>
-      <canvas id="guitar-hologram" class="guitar-hologram" aria-label="Blue and white point-cloud holographic electric guitar"></canvas>
+      <canvas id="guitar-hologram" class="guitar-hologram" aria-label="Glassy white 3D instrument hologram"></canvas>
       <canvas id="hand-occlusion" class="hand-occlusion" aria-hidden="true"></canvas>
       <div class="shade" aria-hidden="true"></div>
       <div class="grain" aria-hidden="true"></div>
+      <canvas id="academy-hologram" class="academy-hologram" aria-label="Animated three-dimensional hand gesture and instrument guide"></canvas>
+      <div class="academy-dimmer" aria-hidden="true"></div>
 
       <header class="topbar">
         <a class="brand" href="/" aria-label="Resonance home">
@@ -47,7 +49,7 @@
       <section class="center-message" id="center-message" aria-live="polite">
         <div class="message-kicker"><span></span> A LITTLE SPACE TO PLAY</div>
         <h1>Play the<br /><em>air.</em></h1>
-        <p>Pinch both hands and stretch a string.<br />Five notes live along every line.</p>
+        <p>Start two pinches close, then stretch them apart.<br />Release to form one string with five notes.</p>
       </section>
 
       <aside class="gesture-hint" id="gesture-hint" aria-live="polite">
@@ -58,17 +60,17 @@
       <div class="gesture-cursor" id="gesture-cursor" aria-hidden="true"><span></span></div>
 
       <aside class="guitar-hud" id="guitar-hud" aria-live="polite">
-        <span class="guitar-hud-eyebrow">GUITAR MODE · LIVE</span>
+        <span class="guitar-hud-eyebrow">INSTRUMENT · LIVE</span>
         <strong id="guitar-note-copy">OPEN STRINGS</strong>
-        <span id="guitar-fret-copy">HOLD LEFT HAND AT NECK · RIGHT BY BODY</span>
-        <span class="guitar-palette-copy" id="guitar-palette-copy">ICE BLUE · SHOW ✌ TO SWITCH</span>
+        <span id="guitar-fret-copy">SHOW A POSE TO ENTER AN INSTRUMENT</span>
+        <span class="guitar-palette-copy" id="guitar-palette-copy">WHITE GLASS HOLOGRAM · TORSO + HANDS</span>
+        <button class="instrument-exit" id="instrument-exit" type="button">AIR STRINGS <span>↗</span></button>
       </aside>
 
       <footer class="control-deck">
         <div class="deck-heading">
-          <span class="eyebrow">VOICE</span>
-          <span class="voice-lock-status" id="voice-lock-status" title="Hold three fingers up to lock the selected instrument">3 FINGERS · UNLOCKED</span>
-          <button class="deck-note voice-paint-button" id="voice-paint-button" data-action="paint-voice" type="button" aria-pressed="false">PAINT SECTIONS</button>
+          <span class="eyebrow" id="instrument-deck-label">INSTRUMENT</span>
+          <span class="voice-lock-status" id="voice-lock-status" title="Hold two thumbs up to lock or unlock the selected instrument">TWO THUMBS · UNLOCKED</span>
         </div>
         <div class="voice-list" role="group" aria-label="Instrument sound">
           <button class="voice-chip is-selected" type="button" data-voice="guitar" aria-pressed="true">
@@ -121,11 +123,21 @@
           <img class="launch-brand-mark" src="/resonance-mark.svg" alt="" />
           <span class="launch-label">A CAMERA BECOMES AN INSTRUMENT</span>
           <h2>Make a little<br />noise in the <em>air.</em></h2>
-          <p>Pick an instrument. The camera stage opens ready to play.</p>
+          <p>Pick a separate instrument mode, or start in Air Strings. The camera stays full screen.</p>
           <div class="mode-launch-actions">
-            <button class="start-button" id="start-button" type="button"><span class="mode-button-copy"><strong data-start-label>OPEN AIR STRINGS</strong><small>Create strings and play guitar, synth, piano, bass, or drums</small></span><b aria-hidden="true">↗</b></button>
-            <button class="start-button guitar-mode-choice" id="guitar-mode-button" type="button"><span class="mode-button-copy"><strong data-start-label>GUITAR MODE</strong><small>Play a shimmering blue-white point-cloud guitar</small></span><b aria-hidden="true">↗</b></button>
-            <button class="start-button academy-mode-choice" id="academy-mode-button" type="button"><span class="mode-button-copy"><strong data-start-label>GESTURE ACADEMY</strong><small>Learn each pose with live practice and white holograms</small></span><b aria-hidden="true">↗</b></button>
+            <span class="launch-section-label">INSTRUMENT MODES · ALSO ENTER WITH A ONE-HAND POSE</span>
+            <div class="instrument-launch-grid" role="group" aria-label="Choose an instrument mode">
+              <button class="start-button guitar-mode-choice" id="guitar-mode-button" data-launch-instrument="guitar" type="button"><span class="mode-button-copy"><strong data-start-label>GUITAR</strong><small>One finger · fret + strum</small></span><b aria-hidden="true">↗</b></button>
+              <button class="start-button" id="synth-mode-button" data-launch-instrument="synth" type="button"><span class="mode-button-copy"><strong data-start-label>SYNTH</strong><small>Two fingers · pinch keys</small></span><b aria-hidden="true">↗</b></button>
+              <button class="start-button metal-mode-choice" id="metal-mode-button" data-launch-instrument="metal" type="button"><span class="mode-button-copy"><strong data-start-label>METAL GUITAR</strong><small>Three fingers · rock sweep</small></span><b aria-hidden="true">↗</b></button>
+              <button class="start-button" id="piano-mode-button" data-launch-instrument="piano" type="button"><span class="mode-button-copy"><strong data-start-label>PIANO</strong><small>Four fingers · tap keys</small></span><b aria-hidden="true">↗</b></button>
+              <button class="start-button" id="bass-mode-button" data-launch-instrument="bass" type="button"><span class="mode-button-copy"><strong data-start-label>BASS</strong><small>Thumbs up · fret + pluck</small></span><b aria-hidden="true">↗</b></button>
+              <button class="start-button" id="drums-mode-button" data-launch-instrument="drums" type="button"><span class="mode-button-copy"><strong data-start-label>DRUMS</strong><small>Fist · strike the pads</small></span><b aria-hidden="true">↗</b></button>
+            </div>
+            <div class="mode-utility-actions">
+              <button class="start-button air-mode-choice" id="start-button" type="button"><span class="mode-button-copy"><strong data-start-label>OPEN AIR STRINGS</strong><small>Two pinches · close to far</small></span><b aria-hidden="true">↗</b></button>
+              <button class="start-button academy-mode-choice" id="academy-mode-button" type="button"><span class="mode-button-copy"><strong data-start-label>GESTURE ACADEMY</strong><small>Learn every pose and play gesture</small></span><b aria-hidden="true">↗</b></button>
+            </div>
           </div>
           <div class="launch-foot"><span>CAMERA NEEDED · MIC FOR AIR STRINGS</span><span>·</span><span>BEST IN CHROME</span></div>
           <p class="permission-error" id="permission-error" role="status"></p>
@@ -134,13 +146,12 @@
 
       <section class="gesture-academy" id="gesture-academy" aria-hidden="true" aria-labelledby="academy-title">
         <div class="academy-card">
-          <div class="academy-topline"><span class="eyebrow" id="academy-eyebrow">INSTRUMENT VOICE</span><span class="academy-step" id="academy-progress-label">01 / 12</span></div>
+          <div class="academy-topline"><span class="eyebrow" id="academy-eyebrow">ENTER INSTRUMENT</span><span class="academy-step" id="academy-progress-label">01 / 19</span></div>
           <div class="academy-progress-track"><span id="academy-progress"></span></div>
-          <div class="academy-art" id="academy-art" aria-live="off"></div>
-          <div class="academy-copy-block"><h2 id="academy-title">Choose Guitar</h2><p id="academy-copy">Hold the one finger pose steady to select guitar.</p></div>
+          <div class="academy-copy-block"><h2 id="academy-title">Enter Guitar</h2><p id="academy-copy">Show one finger and hold it steady.</p></div>
           <div class="academy-status" id="academy-status" role="status"><span class="academy-status-dot"></span><span id="academy-status-copy">SHOW ONE FINGER</span></div>
           <div class="academy-actions"><button class="academy-home-button" id="academy-home-button" type="button">EXIT TO HOME</button><button class="academy-next-button" id="academy-next-button" type="button" disabled>COMPLETE THIS GESTURE</button></div>
-          <span class="academy-foot">LIVE CAMERA PRACTICE · NO LANDMARKS SHOWN · INSTRUMENTS DO NOT CREATE STRINGS</span>
+          <span class="academy-foot">3D WHITE HAND + INSTRUMENT · LIVE CAMERA PRACTICE · NO LANDMARKS</span>
         </div>
         <div class="academy-trash-zone" id="academy-trash-zone" aria-hidden="true"><span>DROP HERE</span><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></svg></div>
       </section>
@@ -151,20 +162,16 @@
           <span class="eyebrow">THE SHORT VERSION</span>
           <h2>Play it<br /><em>by feel.</em></h2>
           <ol>
-            <li><b>Clap</b><span>One clap enters or pauses music mode. Clap again within 0.7 seconds to clear every string.</span></li>
-            <li><b>Pinch and stretch</b><span>Start both pinches close together, then pull them far apart. Release after the glowing string reaches full length. A pinch that begins far apart will not create a string.</span></li>
-            <li><b>Play five notes</b><span>Swipe across sections. Faster swipes sound louder and brighter; the note mark shows each section’s voice.</span></li>
-            <li><b>Paint a section</b><span>Choose a voice chip, turn on PAINT SECTIONS, then pinch a note section to assign that voice.</span></li>
-            <li><b>Move a string</b><span>Open one palm, pinch a string with the other hand, then move it.</span></li>
-            <li><b>Throw it away</b><span>Pinch a string for a moment, drag it into the larger bin target, then release.</span></li>
-            <li><b>Clear every string</b><span>Make a fist with each hand. Move one fist to the far left and one to the far right edge, then hold for two seconds.</span></li>
-            <li><b>Choose a voice</b><span>Hold a hand pose steady for 0.7 seconds: point = Guitar, V = Synth, rock sign = Metal, open palm = Piano, thumbs up = Bass, fist = Drums. You can also pinch a voice chip.</span></li>
-            <li><b>Lock the voice</b><span>Hold three fingers up for 0.7 seconds to lock the current instrument. Repeat the same gesture to unlock it.</span></li>
-            <li><b>Play Guitar Mode</b><span>Keep your shoulders and torso visible. Hold your left hand at the neck and right at the body. Left fingertips press individual frets; strum with your right hand to hear the fretted note. Touch a new fret while a string rings for hammer-ons and pull-offs, or tap the body with two fingers for a woody knock.</span></li>
-            <li><b>Change the hologram</b><span>Hold up a V sign (index and middle fingers) to switch between ice-blue and white light.</span></li>
-            <li><b>Choose a scale</b><span>Cycle through A minor, C major, pentatonic, and free.</span></li>
-            <li><b>Record a loop</b><span>Pinch REC, play notes, pinch STOP, then LOOP.</span></li>
-            <li><b>Tune the feel</b><span>Calibrate your hands. Adjust pinch sensitivity, amp, sustain, room, and vibrato.</span></li>
+            <li><b>Enter Guitar</b><span>Hold one raised finger steady for 0.6 seconds. Left fingertips fret the neck; an open right hand strums.</span></li>
+            <li><b>Enter Synth</b><span>Hold two raised fingers. Move one index finger across the keys and pinch to play.</span></li>
+            <li><b>Enter Metal Guitar</b><span>Hold three raised fingers. Fret with the left hand; sweep the right hand in a rock-horns pose.</span></li>
+            <li><b>Enter Piano</b><span>Hold four raised fingers. Tap individual holographic keys with your fingertips.</span></li>
+            <li><b>Enter Bass</b><span>Hold thumbs up. Fret with the left hand and pinch-pluck a string with the right.</span></li>
+            <li><b>Enter Drums</b><span>Hold one fist. Make quick downward strikes over the holographic pads.</span></li>
+            <li><b>Lock an instrument</b><span>Hold two thumbs up for 0.8 seconds. Repeat to unlock instrument switching.</span></li>
+            <li><b>Return to Air Strings</b><span>Raise and spread both open palms into the upper half of the camera for 0.7 seconds. Clap twice to clear all strings.</span></li>
+            <li><b>Create one string</b><span>Start two pinches close together, stretch them far apart, then release. One pinch never creates a string.</span></li>
+            <li><b>Move or remove a string</b><span>Open one palm and pinch with the other to move. Hold a pinch for one second, move it into the bin, and release to delete.</span></li>
           </ol>
           <span class="guide-foot">NO LANDMARKS ON SCREEN · YOUR CAMERA STAYS HERE IN YOUR BROWSER</span>
         </div>

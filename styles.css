@@ -181,6 +181,28 @@ button { color: inherit; font: inherit; }
 .academy-mode-choice .mode-button-copy small { color: rgba(255,255,255,.63); }
 .academy-mode-choice b { color: #fff; text-shadow: 0 0 13px rgba(255,255,255,.55); }
 .launch-card { max-height: calc(100dvh - 36px); overflow-y: auto; }
+.launch-card { width: min(620px, 100%); padding: 34px 38px 25px; }
+.launch-card .launch-brand-mark { width: 52px; height: 52px; margin-bottom: 17px; }
+.launch-card h2 { margin: 18px 0 10px; font-size: clamp(45px, 6.3vw, 60px); }
+.launch-card > p { margin: 8px 0; }
+.launch-section-label { display: block; margin: 18px 0 8px; color: rgba(255,255,255,.42); font: 7px var(--mono); letter-spacing: .12em; text-align: left; }
+.instrument-launch-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+.instrument-launch-grid .start-button { min-height: 48px; padding: 7px 9px; border-color: rgba(255,255,255,.19); border-radius: 6px; background: rgba(255,255,255,.045); color: rgba(255,255,255,.9); }
+.instrument-launch-grid .start-button:hover { border-color: rgba(255,255,255,.5); background: rgba(255,255,255,.1); }
+.instrument-launch-grid .mode-button-copy { gap: 3px; }
+.instrument-launch-grid .mode-button-copy strong { font-size: 7px; letter-spacing: .075em; }
+.instrument-launch-grid .mode-button-copy small { color: rgba(255,255,255,.49); font-size: 8px; }
+.instrument-launch-grid .start-button b { color: rgba(255,255,255,.62); font-size: 12px; }
+.instrument-launch-grid .guitar-mode-choice { border-color: rgba(255,255,255,.35); background: rgba(255,255,255,.09); color: white; }
+.instrument-launch-grid .guitar-mode-choice .mode-button-copy small { color: rgba(255,255,255,.6); }
+.metal-mode-choice { border-color: rgba(255,255,255,.24) !important; }
+.mode-utility-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-top: 8px; }
+.mode-utility-actions .start-button { min-height: 43px; padding: 8px 10px; }
+.air-mode-choice { border-color: rgba(255,255,255,.75); background: #efefeb; color: #101213; }
+.air-mode-choice:hover { background: #fff; }
+.air-mode-choice .mode-button-copy small { color: rgba(16,18,19,.58); }
+.mode-utility-actions .academy-mode-choice { background: rgba(255,255,255,.04); }
+.mode-utility-actions .academy-mode-choice .mode-button-copy small { color: rgba(255,255,255,.53); }
 .gesture-academy { position: absolute; z-index: 12; inset: 0; display: grid; place-items: center; padding: 76px 18px 25px; background: rgba(3,5,7,.28); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .3s ease, visibility .3s ease; backdrop-filter: blur(2px); }
 .gesture-academy.is-open { opacity: 1; visibility: visible; pointer-events: auto; }
 .academy-card { position: relative; width: min(555px, calc(100vw - 34px)); max-height: calc(100dvh - 108px); overflow-y: auto; padding: 23px 27px 17px; border: 1px solid rgba(255,255,255,.2); border-radius: 15px; background: linear-gradient(145deg, rgba(16,20,23,.8), rgba(6,9,11,.75)); box-shadow: 0 28px 100px rgba(0,0,0,.34), inset 0 1px rgba(255,255,255,.08); backdrop-filter: blur(24px) saturate(120%); }
@@ -274,4 +296,85 @@ button { color: inherit; font: inherit; }
   .center-message p { margin-top: 9px; }.gesture-hint { top: auto; bottom: 194px; }
   .launch-card { padding-top: 25px; }.launch-brand-mark { width: 48px; height: 48px; margin-bottom: 14px; }.launch-card h2 { margin: 15px 0 8px; font-size: 52px; }
   .gesture-academy { padding-top: 58px; padding-bottom: 10px; }.academy-card { max-height: calc(100dvh - 76px); padding-top: 14px; }.academy-art { height: 116px; }.academy-copy-block h2 { font-size: 30px; }.academy-copy-block p { min-height: 28px; font-size: 9px; }.academy-status { min-height: 26px; margin-top: 7px; }.academy-actions { margin-top: 7px; }.academy-foot { margin-top: 8px; }
+}
+
+/* Instrument modes stay gesture-led; their model and status sit over the camera. */
+.is-instrument-mode .string-layer { display: none; }
+.is-instrument-mode .string-count { display: none; }
+.is-instrument-mode .control-deck .deck-heading { display: flex; }
+.is-instrument-mode .control-deck .voice-list { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.is-instrument-mode .control-deck .tone-controls,
+.is-instrument-mode .control-deck .deck-foot,
+.is-instrument-mode .control-deck .voice-paint-button { display: none !important; }
+.is-air-strings-mode .control-deck .voice-list,
+.is-air-strings-mode .control-deck .voice-lock-status { display: none !important; }
+.is-air-strings-mode .control-deck .deck-heading { margin-bottom: 4px; }
+.is-instrument-mode .control-deck .guitar-tone-list { display: none; }
+.is-instrument-mode .control-deck.is-guitar-mode .guitar-tone-list { display: grid; }
+.is-instrument-mode .control-deck.is-guitar-mode .deck-heading { display: flex; }
+.is-instrument-mode .control-deck.is-guitar-mode .voice-list { display: grid; }
+.is-instrument-mode .gesture-cursor { display: grid; width: 17px; height: 17px; opacity: .48; border-color: rgba(255,255,255,.75); box-shadow: 0 0 10px rgba(255,255,255,.13); }
+.is-instrument-mode .gesture-cursor::before, .is-instrument-mode .gesture-cursor::after { opacity: .4; }
+.is-instrument-mode .center-message { display: none; }
+.is-instrument-mode .control-deck .sound-tools { display: grid; grid-template-columns: 1fr 1fr; margin-top: 7px; }
+.is-instrument-mode .control-deck .scale-button,
+.is-instrument-mode .control-deck #tone-button { display: none; }
+.is-instrument-mode .control-deck .voice-list { display: none !important; }
+.guitar-hud { gap: 6px; }
+.instrument-exit { display: inline-flex; align-items: center; gap: 8px; margin-top: 3px; padding: 5px 8px; border: 1px solid rgba(255,255,255,.2); border-radius: 5px; background: rgba(255,255,255,.05); color: rgba(255,255,255,.72); cursor: pointer; font: 6px var(--mono); letter-spacing: .08em; }
+.instrument-exit:hover { border-color: rgba(255,255,255,.58); color: white; }
+.instrument-exit span { font-size: 10px; }
+.academy-hologram { position: absolute; z-index: 7; inset: 0; display: none; width: 100%; height: 100%; pointer-events: none; }
+.academy-dimmer { position: absolute; z-index: 8; inset: 0; display: none; pointer-events: none; background: radial-gradient(ellipse at 55% 43%, rgba(5,7,9,.04), rgba(5,7,9,.28) 100%); }
+.is-academy-mode .academy-hologram, .is-academy-mode .academy-dimmer { display: block; }
+.is-academy-mode .guitar-hologram { display: none; }
+.is-academy-mode .gesture-cursor { display: grid; width: 15px; height: 15px; opacity: .38; }
+.gesture-academy { z-index: 12; display: block; padding: 0; background: transparent; backdrop-filter: none; }
+.gesture-academy.is-open { pointer-events: none; }
+.academy-card { position: absolute; left: clamp(18px, 3.6vw, 52px); bottom: clamp(18px, 3.5vh, 38px); width: min(438px, calc(100vw - 36px)); max-height: min(370px, calc(100dvh - 150px)); overflow-y: auto; padding: 19px 22px 15px; pointer-events: auto; border-color: rgba(248,250,253,.15); border-radius: 11px; background: rgba(10,12,15,.79); box-shadow: 0 16px 54px rgba(0,0,0,.32); backdrop-filter: blur(19px) saturate(112%); }
+.academy-card::before { left: 19%; right: 19%; background: linear-gradient(90deg, transparent, rgba(255,255,255,.55), transparent); }
+.academy-topline { align-items: center; }
+.academy-progress-track { height: 1px; margin-top: 10px; }
+.academy-copy-block { margin-top: 25px; }
+.academy-copy-block h2 { margin: 0 0 9px; font-size: clamp(32px, 4vw, 42px); }
+.academy-copy-block p { min-height: 45px; max-width: 370px; font-size: 10px; }
+.academy-status { min-height: 34px; margin-top: 5px; border-color: rgba(255,255,255,.1); background: rgba(255,255,255,.025); font-size: 7px; }
+.academy-status.is-success { color: #fff; border-color: rgba(255,255,255,.3); }
+.academy-status.is-success .academy-status-dot { display: none; }
+.academy-status.is-success::before { content: "✓"; display: grid; place-items: center; width: 15px; height: 15px; border: 1px solid rgba(255,255,255,.55); border-radius: 50%; color: white; font: 9px var(--sans); }
+.academy-actions { grid-template-columns: .8fr 1.45fr; margin-top: 9px; }
+.academy-home-button, .academy-next-button { min-height: 32px; font-size: 6.5px; }
+.academy-next-button:disabled { opacity: .34; }
+.academy-foot { margin-top: 9px; color: rgba(255,255,255,.31); }
+.academy-trash-zone { right: clamp(18px, 3.6vw, 52px); bottom: clamp(18px, 3.5vh, 38px); width: 94px; min-height: 76px; pointer-events: none; }
+.gesture-academy.is-trash-lesson .academy-trash-zone { opacity: 1; }
+.is-academy-mode .control-deck, .is-academy-mode .trash-target, .is-academy-mode .gesture-hint, .is-academy-mode .center-message, .is-academy-mode .string-count, .is-academy-mode .calibration-button, .is-academy-mode #help-button { display: none; }
+
+@media (max-width: 640px) {
+  .launch-card { padding: 27px 19px 18px; }
+  .launch-card .launch-brand-mark { width: 44px; height: 44px; margin-bottom: 12px; }
+  .launch-card h2 { margin: 14px 0 8px; font-size: 48px; }
+  .launch-card > p { font-size: 10px; }
+  .instrument-launch-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .instrument-launch-grid .start-button { min-height: 45px; }
+  .mode-utility-actions .start-button { min-height: 40px; }
+  .launch-section-label { margin-top: 13px; font-size: 6px; }
+  .is-instrument-mode .control-deck .voice-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .academy-card { left: 13px; bottom: 13px; width: min(440px, calc(100vw - 26px)); padding: 17px 18px 13px; }
+  .academy-copy-block { margin-top: 17px; }
+  .academy-copy-block h2 { font-size: 34px; }
+  .academy-copy-block p { min-height: 39px; font-size: 9px; }
+  .academy-trash-zone { right: 12px; bottom: 13px; width: 78px; min-height: 62px; }
+  .guitar-hud { top: 97px; }
+}
+
+@media (max-height: 640px) {
+  .launch-card { padding-top: 21px; padding-bottom: 16px; }
+  .launch-card .launch-brand-mark { width: 38px; height: 38px; margin-bottom: 8px; }
+  .launch-card h2 { margin: 10px 0 5px; font-size: 42px; }
+  .launch-card > p { margin: 4px 0; font-size: 10px; }
+  .launch-section-label { margin: 10px 0 6px; }
+  .instrument-launch-grid .start-button { min-height: 39px; }
+  .mode-utility-actions .start-button { min-height: 36px; }
+  .launch-foot { margin-top: 10px; }
 }

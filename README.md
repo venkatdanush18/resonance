@@ -1,10 +1,10 @@
 # Resonance
 
-Resonance is a full-screen, camera-based gesture instrument. Draw and pluck air strings, or choose Guitar Mode for a posture-aware, blue-white point-cloud electric guitar.
+Resonance is a full-screen, camera-based gesture instrument. It has six dedicated instrument modes with individual 3D holograms, plus a separate Air Strings mode.
 
 ## License
 
-Resonance uses the custom Venkat's Tech Open Source License v1.0 in `LICENSE`. It grants broad permission to use, modify, and redistribute the software while preserving the notice. It is a custom license and has not been reviewed or approved by the Open Source Initiative.
+Resonance uses the custom Venkat's Tech Open Source License v1.0 in `LICENSE`. It grants broad permission to use, modify, and redistribute the software while preserving the notice. This is a custom license and has not been reviewed or approved by the Open Source Initiative.
 
 ## Run
 
@@ -14,33 +14,40 @@ Use Node.js 18 or newer and Chrome:
 npm start
 ```
 
-Open [http://localhost:4173](http://localhost:4173). Air Strings uses a camera and microphone for clap mode; Guitar Mode uses the camera and audio output. Hand tracking, body pose tracking, and the Guitar Mode 3D renderer load from public CDNs, so Chrome needs an internet connection when those modes load.
+Open [http://localhost:4173](http://localhost:4173). Camera access is needed for all modes. Air Strings uses a microphone for clap controls; guitar can start without microphone access and asks for it when returning to Air Strings. MediaPipe, Three.js, and their models load from public CDNs, so the browser needs an internet connection at startup.
 
-## macOS desktop app
+## Instrument modes
 
-Run `bash desktop-app/build-app.sh` to package the current project as `dist/Resonance.app`. The app starts its local Node server and opens the stage in a full-screen Chrome app window. Node.js 18 or newer and Google Chrome are required.
+Each instrument has its own model and sound path. Pick one from the home screen or hold its one-hand pose steadily for about 0.6 seconds after entering an instrument session:
 
-## Gestures
+| Instrument | Entry pose | Play gesture |
+| --- | --- | --- |
+| Guitar | One raised finger | Left hand frets; open right hand strums |
+| Synth | Two raised fingers | Move one index finger over keys; pinch to play |
+| Metal Guitar | Three raised fingers | Left hand frets; right rock-horns hand sweeps across the strings |
+| Piano | Four raised fingers | Tap individual keys with fingertips |
+| Bass | Thumbs up | Left hand frets; right hand pinches and releases individual strings |
+| Drums | Fist | Quick downward strikes on the drum pads |
 
-- Choose Gesture Academy from the home screen to learn the six instrument voice poses, the three-finger voice lock, two-pinch string creation, open-palm string movement, pinch-and-drop deletion, the two-edge-fist clear gesture, and double-clap clearing. Each lesson waits for a successful live camera or microphone attempt before advancing. Animated white hand outlines show the pose, and each instrument lesson also displays its own white holographic instrument drawing. Academy practice never creates playable strings.
+The guitar, metal guitar, and bass holograms follow the visible torso and both hands. Piano, synth, and drum models follow the torso and scale to the hands. The Academy shows a 3D white hand model for each pose and play gesture, and waits for a live attempt before allowing the next lesson. Two thumbs up held for 0.8 seconds locks or unlocks instrument switching. Two open palms held for 0.7 seconds return to Air Strings. A small cursor and status hint appear during play; hand landmarks are not drawn.
 
-- Choose Guitar Mode on the home screen. Keep your shoulders and torso in view, hold your left hand at the neck and your right hand by the body. MediaPipe Pose Landmarker tracks shoulders, hips, elbows, and wrists while Hand Landmarker tracks finger positions. The guitar follows your posture and both hands, and camera pixels around the hands and forearms layer over the hologram without drawing landmark dots or bones. Press individual left fingertips near the strings to fret them, then strum with your right hand to hear those pitches. Moving a finger to or from a fret on a ringing string plays hammer-ons and pull-offs. The six strings use standard E–A–D–G–B–E tuning and fret positions follow equal-tempered guitar spacing.
-- Guitar Mode renders its detailed Strat-style body as a shimmering blue-white point cloud with faint glass and fret outlines. Show a V sign to switch which color leads.
-- Tap the wood body with two fingers for a short resonant knock. Choose Clean, Crunch, or Lead amp tone in the guitar controls.
-- Hold up a V sign (index and middle fingers) to switch between ice-blue and pearl-white hologram lighting.
-- Clap once to enter or pause music mode. Clap a second time within 0.7 seconds to clear every air string. A single clap pauses after the short double-clap window.
-- Start both pinches close together, stretch the hands far apart, then release to add a string. Starting with hands far apart will not create one. A short white-blue pulse traces the new string as it forms. A single pinch never creates a string. A longer string has a lower base note.
-- Swipe across one of the five sections on a string to play its note. Faster swipes sound louder and brighter, and make the string shimmer more strongly.
-- To change a single note section's instrument, pick guitar, synth, metal, piano, bass, or drums, pinch **PAINT SECTIONS**, then pinch that section. Pinch **PAINTING** again to return to normal playing. Piano uses a bright harmonic tone, Bass plays an octave lower, and Drums map notes to kick, snare, and hi-hat hits.
-- To move a string, open one palm and pinch it with the other hand, then drag it to a new place.
-- To throw a string away, pinch it with one hand for one second to select it, then drag it into the larger bin target and release. Without the open-palm move gesture, releasing away from the bin restores it.
-- Make two fists, move them to the far left and far right sides of the screen, and hold for two seconds to clear all strings.
-- Hold a voice pose steady for 0.7 seconds to switch instruments: point for Guitar, V sign for Synth, rock sign for Metal, open palm for Piano, thumbs up for Bass, and one fist for Drums. Pinch a floating voice chip as another way to choose. The selected voice applies to new strings and the section-paint brush.
-- Hold three fingers up for 0.7 seconds to lock the selected instrument. Repeat the gesture to unlock it. The voice chips and instrument-switching poses stay locked until then.
-- Cycle the scale chip to snap notes to A minor, C major, A minor pentatonic, or free pitch.
-- Pinch REC, play notes, pinch STOP, and pinch LOOP to repeat the take while you play more notes.
-- Open Tone for amp, sustain, room reverb, and pinch sensitivity controls. Pinch sensitivity starts lower to avoid accidental string creation or selection.
-- Tone also has adjustable vibrato: it gently bends each plucked note, while the string visibly shimmers as it rings.
-- Use Tune Hands to calibrate the relaxed hand shape and a comfortable pinch.
+The instrument models use a glassy white surface with fine white outlines. Guitar and metal guitar share fret and strum mechanics but have separate entry poses, voice, and body model. Guitar also offers Clean, Crunch, and Lead tones.
 
-Hand landmarks are used for tracking but are not drawn on screen. The camera stream stays in the browser; the hand tracking library and model are loaded from their public CDNs.
+## Air Strings
+
+Air Strings is separate from the instrument modes, so its gesture handler is the only one that can create, move, or delete strings.
+
+- Clap once to enter or pause music mode. Clap twice within 0.7 seconds to clear every string.
+- Start two pinches close together, stretch the hands far apart, then release to create one string. A pinch that starts far apart cannot create a string, and the creation gesture is briefly re-armed to prevent accidental duplicates.
+- Each string has five note positions. Longer strings have lower notes; swipe across a position to play it.
+- Open one palm and pinch with the other hand to move a string.
+- Pinch and hold for one second to select a string, drag it into the bin, and release to remove it.
+
+## Other features
+
+- Record a take and loop it while playing.
+- Tune amp, sustain, room reverb, vibrato, and pinch sensitivity.
+- Calibrate the pinch detector for your hand.
+- A macOS app bundle can be built with `bash desktop-app/build-app.sh`.
+
+The sounds are generated in Web Audio. They are playable synth approximations rather than sampled instruments, and real-world tracking quality depends on lighting, camera framing, and the hands remaining visible.

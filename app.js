@@ -71,7 +71,12 @@ let microphoneStream;
 let guitarHologram;
 let activeMode = "air-strings";
 let guitarFrets = Array(6).fill(0);
+let guitarFretCandidates = Array(6).fill(0);
+let guitarFretCandidateAt = Array(6).fill(-Infinity);
+let guitarFretCandidateContacts = Array(6).fill(null);
+let guitarFretContacts = Array(6).fill(null);
 let guitarStringLastPlayedAt = Array(6).fill(0);
+let guitarStringLastPluckedAt = Array(6).fill(-Infinity);
 let guitarLastNote = "OPEN STRINGS";
 let guitarTone = "clean";
 let guitarPoseReady = false;
@@ -986,8 +991,9 @@ function pointInPolygon(point, polygon) {
   return inside;
 }
 
-function updateGuitarPaletteGesture(currentHands, now) {
-  const showingTwo = currentHands.some((hand) => hand.peaceSign);
+function updateGuitarPaletteGesture(currentHands, now, stringSegments) {
+  const showingTwo = currentHands.some((hand) => hand.peaceSign
+    && stringSegments.every((segment) => pointSegmentDistance(hand.palm, segment.start, segment.end).distance > 78));
   if (!showingTwo) {
     guitarPaletteHoldAt = null;
     return;
@@ -1028,7 +1034,6 @@ function tryGuitarBodyTap(hand, now) {
 
 function updateGuitarModeGestures(currentHands, now) {
   if (!guitarHologram) return;
-  updateGuitarPaletteGesture(currentHands, now);
   const fretHand = currentHands.find((hand) => hand.id === "left");
   const strumHand = currentHands.find((hand) => hand.id === "right");
   const handGap = fretHand?.palm && strumHand?.palm
@@ -1037,7 +1042,13 @@ function updateGuitarModeGestures(currentHands, now) {
   const torsoVisible = Boolean(bodyPose && now - bodyPoseSeenAt < 340 && bodyPose.confidence > 0.34);
   guitarPoseReady = Boolean(fretHand && strumHand && torsoVisible && handGap > 112);
   if (!guitarPoseReady) {
+    guitarPaletteHoldAt = null;
     guitarFrets = Array(6).fill(0);
+    guitarFretCandidates = Array(6).fill(0);
+    guitarFretCandidateAt = Array(6).fill(-Infinity);
+    guitarFretCandidateContacts = Array(6).fill(null);
+    guitarFretContacts = Array(6).fill(null);
+    guitarHologram.setFretting([]);
     guitarFretCopy.textContent = torsoVisible
       ? "HOLD LEFT HAND AT NECK · RIGHT BY BODY"
       : "KEEP SHOULDERS + TORSO IN CAMERA";
@@ -1057,18 +1068,58 @@ function updateGuitarModeGestures(currentHands, now) {
     torso: { leftShoulder: bodyPose.leftShoulder, rightShoulder: bodyPose.rightShoulder },
   });
   const stringSegments = guitarHologram.getStringSegments();
-  const frets = Array(6).fill(0);
-  for (const finger of fretHand.fingertips || []) {
-    let nearest = null;
+  updateGuitarPaletteGesture(currentHands, now, stringSegments);
+  const rawFrets = Array(6).fill(0);
+  const rawContacts = Array(6).fill(null);
+  const possibleContacts = [];
+  const fretTouchRadius = Math.max(13, Math.min(29, fretHand.palmSpan * 0.34));
+  for (const [fingerIndex, finger] of (fretHand.fingertips || []).entries()) {
     stringSegments.forEach((segment, stringIndex) => {
       const hit = pointSegmentDistance(finger, segment.start, segment.end);
-      if (hit.t <= 0.67 && (!nearest || hit.distance < nearest.distance)) nearest = { ...hit, stringIndex };
+      if (hit.t <= 0.67 && hit.distance <= fretTouchRadius) {
+        possibleContacts.push({ ...hit, fingerIndex, stringIndex, fret: fretForPosition(hit.t) });
+      }
     });
-    if (nearest && nearest.distance < 36) frets[nearest.stringIndex] = Math.max(frets[nearest.stringIndex], fretForPosition(nearest.t));
   }
-  guitarFrets = frets;
+  const usedFingers = new Set();
+  const usedStrings = new Set();
+  possibleContacts.sort((a, b) => a.distance - b.distance).forEach((contact) => {
+    if (usedFingers.has(contact.fingerIndex) || usedStrings.has(contact.stringIndex)) return;
+    usedFingers.add(contact.fingerIndex);
+    usedStrings.add(contact.stringIndex);
+    rawFrets[contact.stringIndex] = contact.fret;
+    rawContacts[contact.stringIndex] = contact;
+  });
+
+  for (let stringIndex = 0; stringIndex < guitarFrets.length; stringIndex += 1) {
+    if (rawFrets[stringIndex] !== guitarFretCandidates[stringIndex]) {
+      guitarFretCandidates[stringIndex] = rawFrets[stringIndex];
+      guitarFretCandidateAt[stringIndex] = now;
+      guitarFretCandidateContacts[stringIndex] = rawContacts[stringIndex];
+    } else if (rawContacts[stringIndex]) {
+      guitarFretCandidateContacts[stringIndex] = rawContacts[stringIndex];
+    }
+    const settleTime = guitarFretCandidates[stringIndex] === 0 ? 135 : 85;
+    if (now - guitarFretCandidateAt[stringIndex] < settleTime || guitarFrets[stringIndex] === guitarFretCandidates[stringIndex]) continue;
+    const previousFret = guitarFrets[stringIndex];
+    const nextFret = guitarFretCandidates[stringIndex];
+    guitarFrets[stringIndex] = nextFret;
+    guitarFretContacts[stringIndex] = guitarFretCandidateContacts[stringIndex];
+    if (now - guitarStringLastPluckedAt[stringIndex] < 820) {
+      const frequency = guitarTuning[stringIndex] * 2 ** (nextFret / 12);
+      const technique = nextFret > previousFret ? "HAMMER-ON" : "PULL-OFF";
+      playNote(frequency, "guitar", false, 0.62);
+      guitarHologram.pluckString(stringIndex, 0.68);
+      guitarStringLastPlayedAt[stringIndex] = now;
+      guitarStringLastPluckedAt[stringIndex] = now;
+      guitarLastNote = `${guitarStringNames[stringIndex]} · ${guitarNoteName(frequency)} · ${technique}`;
+      guitarNoteCopy.textContent = guitarLastNote;
+    }
+  }
+  guitarHologram.setFretting(guitarFretContacts.filter(Boolean));
+  const frets = guitarFrets;
   guitarFretCopy.textContent = frets.some((fret) => fret > 0)
-    ? `FRETTED · ${frets.map((fret, index) => fret > 0 ? `${guitarStringNames[index]} ${fret}` : "").filter(Boolean).join(" · ")} · TAP WOOD`
+    ? `FRETTED · ${frets.map((fret, index) => fret > 0 ? `${guitarStringNames[index]} ${fret}` : "").filter(Boolean).join(" · ")} · STRUM TO PLAY`
     : "LEFT HAND FRETS · RIGHT STRUMS · TAP WOOD";
   tryGuitarBodyTap(strumHand, now);
 
@@ -1100,6 +1151,7 @@ function updateGuitarModeGestures(currentHands, now) {
       playNote(frequency, "guitar", false, velocity);
       guitarHologram.pluckString(stringIndex, velocity);
     }, order * 13);
+    guitarStringLastPluckedAt[stringIndex] = now;
     guitarLastNote = `${guitarStringNames[stringIndex]} · ${guitarNoteName(frequency)} · FRET ${frets[stringIndex]}`;
   });
   if (strums.length) guitarNoteCopy.textContent = guitarLastNote;
@@ -1526,6 +1578,11 @@ async function startStage(mode = "air-strings", sourceButton = startButton) {
     if (mode === "guitar") {
       guitarFrets = Array(6).fill(0);
       guitarStringLastPlayedAt = Array(6).fill(0);
+      guitarStringLastPluckedAt = Array(6).fill(-Infinity);
+      guitarFretCandidates = Array(6).fill(0);
+      guitarFretCandidateAt = Array(6).fill(-Infinity);
+      guitarFretCandidateContacts = Array(6).fill(null);
+      guitarFretContacts = Array(6).fill(null);
       guitarLastNote = "OPEN STRINGS";
       guitarPoseReady = false;
       guitarPaletteHoldAt = null;

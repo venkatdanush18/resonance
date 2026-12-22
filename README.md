@@ -1,6 +1,6 @@
 # Resonance
 
-Resonance is a full-screen, camera-based gesture instrument. Draw and pluck air strings, or choose Guitar Mode for a posture-aware electric guitar with blue-white holographic lighting.
+Resonance is a full-screen, camera-based gesture instrument. Draw and pluck air strings, or choose Guitar Mode for a posture-aware, blue-white point-cloud electric guitar.
 
 ## License
 
@@ -22,7 +22,8 @@ Run `bash desktop-app/build-app.sh` to package the current project as `dist/Reso
 
 ## Gestures
 
-- Choose Guitar Mode on the home screen. Keep your shoulders and torso in view, hold your left hand at the neck and your right hand by the body. MediaPipe Pose Landmarker tracks shoulders, hips, elbows, and wrists while Hand Landmarker tracks finger positions. The guitar follows your posture and both hands, and camera pixels around the hands and forearms layer over the hologram without drawing landmark dots or bones. The six strings use standard E–A–D–G–B–E tuning and respond to swipe speed.
+- Choose Guitar Mode on the home screen. Keep your shoulders and torso in view, hold your left hand at the neck and your right hand by the body. MediaPipe Pose Landmarker tracks shoulders, hips, elbows, and wrists while Hand Landmarker tracks finger positions. The guitar follows your posture and both hands, and camera pixels around the hands and forearms layer over the hologram without drawing landmark dots or bones. Press individual left fingertips near the strings to fret them, then strum with your right hand to hear those pitches. Moving a finger to or from a fret on a ringing string plays hammer-ons and pull-offs. The six strings use standard E–A–D–G–B–E tuning and fret positions follow equal-tempered guitar spacing.
+- Guitar Mode renders its detailed Strat-style body as a shimmering blue-white point cloud with faint glass and fret outlines. Show a V sign to switch which color leads.
 - Tap the wood body with two fingers for a short resonant knock. Choose Clean, Crunch, or Lead amp tone in the guitar controls.
 - Hold up a V sign (index and middle fingers) to switch between ice-blue and pearl-white hologram lighting.
 - Clap to enter or pause music mode.

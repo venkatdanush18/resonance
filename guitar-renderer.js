@@ -25,8 +25,8 @@ function buildGuitar(group) {
   const wire = new THREE.LineBasicMaterial({ color: cyan, transparent: true, opacity: 0.78 });
   const fineWire = new THREE.LineBasicMaterial({ color: paleCyan, transparent: true, opacity: 0.56 });
   const stringMaterial = new THREE.LineBasicMaterial({ color: white, transparent: true, opacity: 0.96 });
-  const shell = new THREE.MeshStandardMaterial({ color: 0x0d3c77, emissive: 0x062c62, emissiveIntensity: 0.72, roughness: 0.28, metalness: 0.38, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false });
-  const fretboard = new THREE.MeshStandardMaterial({ color: 0x092c58, emissive: 0x0a4382, emissiveIntensity: 0.58, roughness: 0.24, metalness: 0.42, transparent: true, opacity: 0.82, side: THREE.DoubleSide, depthWrite: false });
+  const shell = new THREE.MeshStandardMaterial({ color: 0x0d3c77, emissive: 0x062c62, emissiveIntensity: 0.72, roughness: 0.28, metalness: 0.38, transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false });
+  const fretboard = new THREE.MeshStandardMaterial({ color: 0x092c58, emissive: 0x0a4382, emissiveIntensity: 0.58, roughness: 0.24, metalness: 0.42, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false });
   const scanMaterials = [blue, cyan, white].map((color, index) => new THREE.LineBasicMaterial({ color, transparent: true, opacity: index === 2 ? 0.38 : 0.48 }));
 
   const bodyShape = new THREE.Shape();
@@ -167,6 +167,109 @@ function buildGuitar(group) {
   };
 }
 
+function createPointCloud(group, pixelRatio) {
+  group.updateMatrixWorld(true);
+  const groupInverse = new THREE.Matrix4().copy(group.matrixWorld).invert();
+  const triangles = [];
+  let totalArea = 0;
+  group.traverse((object) => {
+    if (!object.isMesh) return;
+    object.updateMatrixWorld(true);
+    const position = object.geometry.getAttribute("position");
+    if (!position) return;
+    const relativeMatrix = new THREE.Matrix4().multiplyMatrices(groupInverse, object.matrixWorld);
+    const index = object.geometry.index;
+    const count = index ? index.count : position.count;
+    for (let vertex = 0; vertex + 2 < count; vertex += 3) {
+      const a = new THREE.Vector3().fromBufferAttribute(position, index ? index.getX(vertex) : vertex).applyMatrix4(relativeMatrix);
+      const b = new THREE.Vector3().fromBufferAttribute(position, index ? index.getX(vertex + 1) : vertex + 1).applyMatrix4(relativeMatrix);
+      const c = new THREE.Vector3().fromBufferAttribute(position, index ? index.getX(vertex + 2) : vertex + 2).applyMatrix4(relativeMatrix);
+      const area = b.clone().sub(a).cross(c.clone().sub(a)).length() * 0.5;
+      if (area < 0.000001) continue;
+      totalArea += area;
+      triangles.push({ a, b, c, area, cumulative: totalArea });
+    }
+  });
+
+  const pointCount = 42000;
+  const positions = new Float32Array(pointCount * 3);
+  const seeds = new Float32Array(pointCount);
+  for (let point = 0; point < pointCount; point += 1) {
+    const targetArea = Math.random() * totalArea;
+    let low = 0;
+    let high = triangles.length - 1;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (triangles[middle].cumulative < targetArea) low = middle + 1;
+      else high = middle;
+    }
+    const triangle = triangles[low];
+    const root = Math.sqrt(Math.random());
+    const second = Math.random();
+    const weights = [1 - root, root * (1 - second), root * second];
+    const offset = point * 3;
+    positions[offset] = triangle.a.x * weights[0] + triangle.b.x * weights[1] + triangle.c.x * weights[2];
+    positions[offset + 1] = triangle.a.y * weights[0] + triangle.b.y * weights[1] + triangle.c.y * weights[2];
+    positions[offset + 2] = triangle.a.z * weights[0] + triangle.b.z * weights[1] + triangle.c.z * weights[2];
+    seeds[point] = Math.random();
+  }
+  const cloudGeometry = new THREE.BufferGeometry();
+  cloudGeometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  cloudGeometry.setAttribute("aSeed", new THREE.BufferAttribute(seeds, 1));
+  const cloudMaterial = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    toneMapped: false,
+    uniforms: {
+      uTime: { value: 0 },
+      uPixelRatio: { value: pixelRatio },
+      uColorA: { value: new THREE.Color(blue) },
+      uColorB: { value: new THREE.Color(white) },
+      uOpacity: { value: 0.94 },
+    },
+    vertexShader: `
+      uniform float uTime;
+      uniform float uPixelRatio;
+      attribute float aSeed;
+      varying float vSeed;
+      void main() {
+        vSeed = aSeed;
+        vec3 shimmerPosition = position;
+        shimmerPosition += vec3(
+          sin(uTime * 1.3 + aSeed * 47.0),
+          cos(uTime * 1.1 + aSeed * 71.0),
+          sin(uTime * 1.7 + aSeed * 29.0)
+        ) * 0.006;
+        vec4 viewPosition = modelViewMatrix * vec4(shimmerPosition, 1.0);
+        gl_Position = projectionMatrix * viewPosition;
+        gl_PointSize = (1.35 + fract(aSeed * 43.71) * 1.65) * uPixelRatio * (10.4 / max(5.0, -viewPosition.z));
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uColorA;
+      uniform vec3 uColorB;
+      uniform float uOpacity;
+      uniform float uTime;
+      varying float vSeed;
+      void main() {
+        vec2 centered = gl_PointCoord - vec2(0.5);
+        float radius = length(centered) * 2.0;
+        if (radius > 1.0) discard;
+        float glint = 0.68 + 0.32 * sin(uTime * 3.6 + vSeed * 83.0);
+        float colorChoice = step(0.66, fract(vSeed * 31.7));
+        vec3 color = mix(uColorA, uColorB, colorChoice);
+        float edge = 1.0 - smoothstep(0.2, 1.0, radius);
+        gl_FragColor = vec4(color, uOpacity * edge * glint);
+      }
+    `,
+  });
+  const points = new THREE.Points(cloudGeometry, cloudMaterial);
+  points.frustumCulled = false;
+  group.add(points);
+  return { points, material: cloudMaterial };
+}
+
 export async function createGuitarHologram(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: "high-performance" });
   renderer.setClearColor(0x000000, 0);
@@ -184,10 +287,34 @@ export async function createGuitarHologram(canvas) {
   const guitar = new THREE.Group();
   guitar.visible = false;
   scene.add(guitar);
+  const haloOuterMaterial = new THREE.MeshBasicMaterial({ color: blue, transparent: true, opacity: 0.22, depthWrite: false });
+  const haloInnerMaterial = new THREE.LineDashedMaterial({ color: white, transparent: true, opacity: 0.28, dashSize: 0.065, gapSize: 0.105, depthWrite: false });
+  const haloOuter = new THREE.Mesh(new THREE.TorusGeometry(3.92, 0.008, 3, 160), haloOuterMaterial);
+  haloOuter.position.set(0, 0.9, -0.52);
+  guitar.add(haloOuter);
+  const haloPoints = Array.from({ length: 150 }, (_, index) => {
+    const angle = (index / 149) * Math.PI * 2;
+    return new THREE.Vector3(Math.cos(angle) * 3.58, 0.9 + Math.sin(angle) * 3.58, -0.48);
+  });
+  const haloInner = new THREE.Line(new THREE.BufferGeometry().setFromPoints(haloPoints), haloInnerMaterial);
+  haloInner.computeLineDistances();
+  guitar.add(haloInner);
   const model = new THREE.Group();
   model.scale.set(0.72, 1.2, 1);
   guitar.add(model);
   const geometry = buildGuitar(model);
+  const pointCloud = createPointCloud(model, renderer.getPixelRatio());
+  const fretMarkerMaterial = new THREE.MeshBasicMaterial({ color: paleCyan, transparent: true, opacity: 0.95, depthWrite: false, blending: THREE.AdditiveBlending });
+  const fretMarkers = Array.from({ length: 6 }, (_, index) => {
+    const marker = new THREE.Group();
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.062, 0.012, 7, 24), fretMarkerMaterial);
+    const point = new THREE.Mesh(new THREE.SphereGeometry(0.023, 10, 8), fretMarkerMaterial);
+    marker.add(ring, point);
+    marker.position.set(geometry.stringXs[index], geometry.nutY, 0.34);
+    marker.visible = false;
+    model.add(marker);
+    return marker;
+  });
   const tapRippleMaterial = new THREE.MeshBasicMaterial({ color: blue, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false });
   const tapRipple = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.012, 7, 42), tapRippleMaterial);
   tapRipple.position.set(0.02, -0.83, 0.34);
@@ -209,6 +336,11 @@ export async function createGuitarHologram(canvas) {
     geometry.paletteMaterials.glassBright.color.setHex(secondary);
     geometry.paletteMaterials.markers.forEach((material) => material.color.setHex(secondary));
     geometry.stringLines.forEach((line) => line.material.color.setHex(secondary));
+    fretMarkerMaterial.color.setHex(secondary);
+    pointCloud.material.uniforms.uColorA.value.setHex(primary);
+    pointCloud.material.uniforms.uColorB.value.setHex(secondary);
+    haloOuterMaterial.color.setHex(primary);
+    haloInnerMaterial.color.setHex(secondary);
     blueLight.color.setHex(primary);
     tapRippleMaterial.color.setHex(primary);
   }
@@ -290,6 +422,17 @@ export async function createGuitarHologram(canvas) {
     return geometry.bodyOutline.map((point) => project(point.x, point.y, 0.25));
   }
 
+  function setFretting(contacts = []) {
+    const byString = new Map(contacts.map((contact) => [contact.stringIndex, contact]));
+    fretMarkers.forEach((marker, stringIndex) => {
+      const contact = byString.get(stringIndex);
+      marker.visible = Boolean(contact && contact.fret > 0);
+      if (!marker.visible) return;
+      const fretPosition = 1 - 2 ** (-contact.fret / 12);
+      marker.position.y = geometry.nutY - geometry.scaleLength * fretPosition;
+    });
+  }
+
   function pluckString(index, velocity = 1) {
     const string = geometry.stringLines[index];
     if (!string) return;
@@ -302,6 +445,9 @@ export async function createGuitarHologram(canvas) {
   }
 
   function render(time) {
+    pointCloud.material.uniforms.uTime.value = time * 0.001;
+    haloOuterMaterial.opacity = 0.17 + (Math.sin(time * 0.0017) + 1) * 0.035;
+    haloInnerMaterial.opacity = 0.2 + (Math.sin(time * 0.0019 + 2) + 1) * 0.045;
     if (targetPose) {
       const blend = currentPose ? 0.28 : 1;
       if (!currentPose) currentPose = { ...targetPose };
@@ -342,6 +488,12 @@ export async function createGuitarHologram(canvas) {
       positions.needsUpdate = true;
       string.material.opacity = active ? 0.86 + (1 - age / 310) * 0.14 : 0.92;
     });
+    fretMarkers.forEach((marker, index) => {
+      if (marker.visible) {
+        const pulse = 0.92 + Math.sin(time * 0.009 + index) * 0.08;
+        marker.scale.setScalar(pulse);
+      }
+    });
     guitar.updateMatrixWorld(true);
     renderer.render(scene, camera);
   }
@@ -350,5 +502,5 @@ export async function createGuitarHologram(canvas) {
   render(0);
   window.addEventListener("resize", resize);
   applyPalette("blue");
-  return { render, getStringSegments, getFretPoints, getBodyOutline, setPose, pluckString, triggerBodyTap, setPalette: applyPalette, getPalette: () => palette };
+  return { render, getStringSegments, getFretPoints, getBodyOutline, setPose, setFretting, pluckString, triggerBodyTap, setPalette: applyPalette, getPalette: () => palette };
 }

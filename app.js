@@ -520,8 +520,8 @@ function setMusicActive(active) {
     setSessionLabel("MUSIC MODE", "is-playing");
     showHint(strings.length ? "SWIPE ACROSS A STRING TO PLAY" : "PINCH BOTH HANDS CLOSE · STRETCH FAR · RELEASE", "⌁", 3600);
   } else {
-    setSessionLabel("CLAP TO PLAY", "is-ready");
-    showHint("CLAP TO STEP INTO MUSIC MODE", "⌁", 0);
+    setSessionLabel("AIR STRINGS PAUSED", "is-ready");
+    showHint("CLAP ONCE TO RESUME · TWICE TO CLEAR", "⌁", 0);
   }
 }
 
@@ -2566,8 +2566,10 @@ async function returnToAirStrings() {
   guitarHud.classList.remove("is-visible");
   controlDeck.classList.remove("is-guitar-mode");
   centerMessage.classList.toggle("is-visible", strings.length === 0);
-  setSessionLabel("CLAP TO PLAY", "is-ready");
-  showHint("AIR STRINGS · CLAP TO PLAY", "⌁", 2200);
+  musicActive = true;
+  micCopy.textContent = "TWO PINCHES · CREATE STRINGS";
+  setSessionLabel("AIR STRINGS READY", "is-ready");
+  showHint(strings.length ? "SWIPE ACROSS A STRING TO PLAY" : "PINCH BOTH HANDS CLOSE · STRETCH FAR · RELEASE", "⌁", 2800);
 }
 
 function updateGuitarHud(frets = guitarFrets) {
@@ -2638,7 +2640,7 @@ async function startStage(mode = "air-strings", sourceButton = startButton) {
     guitarHud.classList.toggle("is-visible", isInstrumentMode());
     controlDeck.classList.toggle("is-guitar-mode", ["guitar", "metal"].includes(mode));
     controlDeck.classList.toggle("is-visible", !enteringAcademy);
-    musicActive = isInstrumentMode() || enteringAcademy;
+    musicActive = mode === "air-strings" || isInstrumentMode() || enteringAcademy;
     centerMessage.classList.toggle("is-visible", mode === "air-strings" && strings.length === 0);
     if (isInstrumentMode()) {
       selectInstrumentChip(mode);
@@ -2662,10 +2664,10 @@ async function startStage(mode = "air-strings", sourceButton = startButton) {
       micCopy.textContent = "LIVE CAMERA + MIC · FOLLOW WHITE HAND GUIDE";
       startAcademy();
     } else {
-      micCopy.textContent = "MIC LISTENING FOR A CLAP";
+      micCopy.textContent = "TWO PINCHES · CREATE STRINGS";
     }
     if (!enteringAcademy) setSessionLabel("LOADING HAND TRACKING");
-    if (!enteringAcademy) showHint(isInstrumentMode() ? instrumentInstructions[mode] : "CLAP TO STEP INTO MUSIC MODE", isInstrumentMode() ? voiceMarks[mode] : "⌁", 0);
+    if (!enteringAcademy) showHint(isInstrumentMode() ? instrumentInstructions[mode] : "PINCH BOTH HANDS CLOSE · STRETCH FAR · RELEASE", isInstrumentMode() ? voiceMarks[mode] : "⌁", 0);
     requestAnimationFrame(drawFrame);
     if (isInstrumentMode()) {
       initializeGuitarMode().catch((error) => {
@@ -2676,7 +2678,7 @@ async function startStage(mode = "air-strings", sourceButton = startButton) {
     }
     try {
       await loadHandTracker();
-      setSessionLabel(enteringAcademy ? "GESTURE ACADEMY · LIVE" : isInstrumentMode() ? `${voiceNames[mode]} MODE` : "CLAP TO PLAY", isInstrumentMode() ? "is-playing" : "is-ready");
+      setSessionLabel(enteringAcademy ? "GESTURE ACADEMY · LIVE" : isInstrumentMode() ? `${voiceNames[mode]} MODE` : "AIR STRINGS READY", isInstrumentMode() ? "is-playing" : "is-ready");
       calibrationButton.disabled = enteringAcademy;
       calibrationButton.classList.toggle("is-visible", !enteringAcademy);
       scaleLabel.textContent = scaleModes[activeScaleIndex].label;

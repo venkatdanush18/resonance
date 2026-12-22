@@ -206,7 +206,12 @@ button { color: inherit; font: inherit; }
 .instrument-launch-grid .guitar-mode-choice { border-color: rgba(255,255,255,.35); background: rgba(255,255,255,.09); color: white; }
 .instrument-launch-grid .guitar-mode-choice .mode-button-copy small { color: rgba(255,255,255,.6); }
 .metal-mode-choice { border-color: rgba(255,255,255,.24) !important; }
-.mode-utility-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-top: 8px; }
+.air-mode-launch { margin: 18px 0 12px; }
+.air-mode-launch .start-button { min-height: 58px; padding: 12px 15px; }
+.air-mode-launch .mode-button-copy { gap: 5px; }
+.air-mode-launch .mode-button-copy strong { font-size: 9px; letter-spacing: .09em; }
+.air-mode-launch .mode-button-copy small { font-size: 10px; }
+.mode-utility-actions { display: grid; grid-template-columns: 1fr; gap: 7px; margin-top: 8px; }
 .mode-utility-actions .start-button { min-height: 43px; padding: 8px 10px; }
 .air-mode-choice { border-color: rgba(255,255,255,.75); background: #efefeb; color: #101213; }
 .air-mode-choice:hover { background: #fff; }
@@ -373,6 +378,10 @@ button { color: inherit; font: inherit; }
   .instrument-launch-grid .start-button { min-height: 45px; }
   .mode-utility-actions .start-button { min-height: 40px; }
   .launch-section-label { margin-top: 13px; font-size: 6px; }
+  .air-mode-launch { margin: 13px 0 9px; }
+  .air-mode-launch .start-button { min-height: 49px; padding: 9px 11px; }
+  .air-mode-launch .mode-button-copy strong { font-size: 8px; }
+  .air-mode-launch .mode-button-copy small { font-size: 8px; }
   .is-instrument-mode .control-deck .voice-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .academy-card { left: 13px; bottom: 13px; width: min(440px, calc(100vw - 26px)); padding: 17px 18px 13px; }
   .academy-copy-block { margin-top: 17px; }

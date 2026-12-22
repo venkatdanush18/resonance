@@ -37,7 +37,7 @@ The instrument models use a glassy white surface with fine white outlines. Guita
 
 Air Strings is separate from the instrument modes, so its gesture handler is the only one that can create, move, or delete strings.
 
-- Clap once to enter or pause music mode. Clap twice within 0.7 seconds to clear every string.
+- Air Strings opens ready to play. Clap once to pause or resume; clap twice within 0.7 seconds to clear every string.
 - Start two pinches close together, stretch the hands far apart, then release to create one string. A pinch that starts far apart cannot create a string, and the creation gesture is briefly re-armed to prevent accidental duplicates.
 - Each string has five note positions. Longer strings have lower notes; swipe across a position to play it.
 - Open one palm and pinch with the other hand to move a string.

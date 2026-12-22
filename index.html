@@ -54,7 +54,7 @@
 
       <aside class="gesture-hint" id="gesture-hint" aria-live="polite">
         <span class="hint-symbol" id="hint-symbol">⌁</span>
-        <span id="hint-copy">CLAP TO STEP INTO MUSIC MODE</span>
+        <span id="hint-copy">PINCH BOTH HANDS CLOSE · STRETCH FAR · RELEASE</span>
       </aside>
 
       <div class="gesture-cursor" id="gesture-cursor" aria-hidden="true"><span></span></div>
@@ -132,8 +132,11 @@
           <img class="launch-brand-mark" src="/resonance-mark.svg" alt="" />
           <span class="launch-label">A CAMERA BECOMES AN INSTRUMENT</span>
           <h2>Make a little<br />noise in the <em>air.</em></h2>
-          <p>Pick a separate instrument mode, or start in Air Strings. The camera stays full screen.</p>
+          <p>Create and play Air Strings directly. The other instruments are separate modes.</p>
           <div class="mode-launch-actions">
+            <div class="air-mode-launch">
+              <button class="start-button air-mode-choice" id="start-button" type="button"><span class="mode-button-copy"><strong data-start-label>CREATE AIR STRINGS</strong><small>Two pinches · start close · stretch · release</small></span><b aria-hidden="true">↗</b></button>
+            </div>
             <span class="launch-section-label">INSTRUMENT MODES · ALSO ENTER WITH A ONE-HAND POSE</span>
             <div class="instrument-launch-grid" role="group" aria-label="Choose an instrument mode">
               <button class="start-button guitar-mode-choice" id="guitar-mode-button" data-launch-instrument="guitar" type="button"><span class="mode-button-copy"><strong data-start-label>GUITAR</strong><small>One finger · fret + strum</small></span><b aria-hidden="true">↗</b></button>
@@ -144,7 +147,6 @@
               <button class="start-button" id="drums-mode-button" data-launch-instrument="drums" type="button"><span class="mode-button-copy"><strong data-start-label>DRUMS</strong><small>Fist · strike the pads</small></span><b aria-hidden="true">↗</b></button>
             </div>
             <div class="mode-utility-actions">
-              <button class="start-button air-mode-choice" id="start-button" type="button"><span class="mode-button-copy"><strong data-start-label>OPEN AIR STRINGS</strong><small>Two pinches · close to far</small></span><b aria-hidden="true">↗</b></button>
               <button class="start-button academy-mode-choice" id="academy-mode-button" type="button"><span class="mode-button-copy"><strong data-start-label>GESTURE ACADEMY</strong><small>Learn every pose and play gesture</small></span><b aria-hidden="true">↗</b></button>
             </div>
           </div>
@@ -178,7 +180,7 @@
             <li><b>Enter Bass</b><span>Hold thumbs up. Fret with the left hand and pinch-pluck a string with the right.</span></li>
             <li><b>Enter Drums</b><span>Hold one fist. Make quick downward strikes over the holographic pads.</span></li>
             <li><b>Lock an instrument</b><span>Hold two thumbs up for 0.8 seconds. Repeat to unlock instrument switching.</span></li>
-            <li><b>Return to Air Strings</b><span>Raise and spread both open palms into the upper half of the camera for 0.7 seconds. Clap twice to clear all strings.</span></li>
+            <li><b>Return to Air Strings</b><span>Raise and spread both open palms into the upper half of the camera for 0.7 seconds. Air Strings opens ready to create; clap once to pause or resume, twice to clear every string.</span></li>
             <li><b>Create one string</b><span>Start two pinches close together, stretch them far apart, then release. One pinch never creates a string.</span></li>
             <li><b>Move or remove a string</b><span>Open one palm and pinch with the other to move. Hold a pinch for one second, move it into the bin, and release to delete.</span></li>
           </ol>

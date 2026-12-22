@@ -67,6 +67,7 @@
       <footer class="control-deck">
         <div class="deck-heading">
           <span class="eyebrow">VOICE</span>
+          <span class="voice-lock-status" id="voice-lock-status" title="Hold three fingers up to lock the selected instrument">3 FINGERS · UNLOCKED</span>
           <button class="deck-note voice-paint-button" id="voice-paint-button" data-action="paint-voice" type="button" aria-pressed="false">PAINT SECTIONS</button>
         </div>
         <div class="voice-list" role="group" aria-label="Instrument sound">
@@ -124,11 +125,25 @@
           <div class="mode-launch-actions">
             <button class="start-button" id="start-button" type="button"><span class="mode-button-copy"><strong data-start-label>OPEN AIR STRINGS</strong><small>Create strings and play guitar, synth, piano, bass, or drums</small></span><b aria-hidden="true">↗</b></button>
             <button class="start-button guitar-mode-choice" id="guitar-mode-button" type="button"><span class="mode-button-copy"><strong data-start-label>GUITAR MODE</strong><small>Play a shimmering blue-white point-cloud guitar</small></span><b aria-hidden="true">↗</b></button>
+            <button class="start-button academy-mode-choice" id="academy-mode-button" type="button"><span class="mode-button-copy"><strong data-start-label>GESTURE ACADEMY</strong><small>Learn each pose with live practice and white holograms</small></span><b aria-hidden="true">↗</b></button>
           </div>
           <div class="launch-foot"><span>CAMERA NEEDED · MIC FOR AIR STRINGS</span><span>·</span><span>BEST IN CHROME</span></div>
           <p class="permission-error" id="permission-error" role="status"></p>
         </div>
       </div>
+
+      <section class="gesture-academy" id="gesture-academy" aria-hidden="true" aria-labelledby="academy-title">
+        <div class="academy-card">
+          <div class="academy-topline"><span class="eyebrow" id="academy-eyebrow">INSTRUMENT VOICE</span><span class="academy-step" id="academy-progress-label">01 / 12</span></div>
+          <div class="academy-progress-track"><span id="academy-progress"></span></div>
+          <div class="academy-art" id="academy-art" aria-live="off"></div>
+          <div class="academy-copy-block"><h2 id="academy-title">Choose Guitar</h2><p id="academy-copy">Hold the one finger pose steady to select guitar.</p></div>
+          <div class="academy-status" id="academy-status" role="status"><span class="academy-status-dot"></span><span id="academy-status-copy">SHOW ONE FINGER</span></div>
+          <div class="academy-actions"><button class="academy-home-button" id="academy-home-button" type="button">EXIT TO HOME</button><button class="academy-next-button" id="academy-next-button" type="button" disabled>COMPLETE THIS GESTURE</button></div>
+          <span class="academy-foot">LIVE CAMERA PRACTICE · NO LANDMARKS SHOWN · INSTRUMENTS DO NOT CREATE STRINGS</span>
+        </div>
+        <div class="academy-trash-zone" id="academy-trash-zone" aria-hidden="true"><span>DROP HERE</span><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></svg></div>
+      </section>
 
       <div class="guide-panel" id="guide-panel" aria-hidden="true">
         <div class="guide-inner">
@@ -144,6 +159,7 @@
             <li><b>Throw it away</b><span>Pinch a string for a moment, drag it into the larger bin target, then release.</span></li>
             <li><b>Clear every string</b><span>Make a fist with each hand. Move one fist to the far left and one to the far right edge, then hold for two seconds.</span></li>
             <li><b>Choose a voice</b><span>Hold a hand pose steady for 0.7 seconds: point = Guitar, V = Synth, rock sign = Metal, open palm = Piano, thumbs up = Bass, fist = Drums. You can also pinch a voice chip.</span></li>
+            <li><b>Lock the voice</b><span>Hold three fingers up for 0.7 seconds to lock the current instrument. Repeat the same gesture to unlock it.</span></li>
             <li><b>Play Guitar Mode</b><span>Keep your shoulders and torso visible. Hold your left hand at the neck and right at the body. Left fingertips press individual frets; strum with your right hand to hear the fretted note. Touch a new fret while a string rings for hammer-ons and pull-offs, or tap the body with two fingers for a woody knock.</span></li>
             <li><b>Change the hologram</b><span>Hold up a V sign (index and middle fingers) to switch between ice-blue and white light.</span></li>
             <li><b>Choose a scale</b><span>Cycle through A minor, C major, pentatonic, and free.</span></li>

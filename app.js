@@ -3,7 +3,8 @@ const canvas = document.querySelector("#string-layer");
 const context = canvas.getContext("2d");
 const startButton = document.querySelector("#start-button");
 const guitarModeButton = document.querySelector("#guitar-mode-button");
-const modeStartButtons = [startButton, guitarModeButton];
+const academyModeButton = document.querySelector("#academy-mode-button");
+const modeStartButtons = [startButton, guitarModeButton, academyModeButton];
 const guitarCanvas = document.querySelector("#guitar-hologram");
 const handOcclusionCanvas = document.querySelector("#hand-occlusion");
 const handOcclusionContext = handOcclusionCanvas.getContext("2d");
@@ -13,6 +14,16 @@ const guitarFretCopy = document.querySelector("#guitar-fret-copy");
 const guitarPaletteCopy = document.querySelector("#guitar-palette-copy");
 const guitarToneButtons = [...document.querySelectorAll("[data-guitar-tone]")];
 const launchScreen = document.querySelector("#launch-screen");
+const academyPanel = document.querySelector("#gesture-academy");
+const academyTitle = document.querySelector("#academy-title");
+const academyEyebrow = document.querySelector("#academy-eyebrow");
+const academyCopy = document.querySelector("#academy-copy");
+const academyStatus = document.querySelector("#academy-status");
+const academyStatusCopy = document.querySelector("#academy-status-copy");
+const academyProgress = document.querySelector("#academy-progress");
+const academyProgressLabel = document.querySelector("#academy-progress-label");
+const academyArt = document.querySelector("#academy-art");
+const academyNextButton = document.querySelector("#academy-next-button");
 const permissionError = document.querySelector("#permission-error");
 const sessionState = document.querySelector("#session-state");
 const sessionLabel = document.querySelector("#session-label");
@@ -66,6 +77,57 @@ const voiceGestureMap = [
   { key: "thumb", voice: "bass", label: "THUMBS UP", matches: (hand) => hand.thumbsUp },
   { key: "fist", voice: "drums", label: "ONE FIST", matches: (hand) => hand.closedFist },
 ];
+const academyVoiceArt = {
+  guitar: { title: "Electric guitar", fingers: [0, 1, 0, 0, 0] },
+  synth: { title: "Synthesizer", fingers: [0, 1, 1, 0, 0] },
+  metal: { title: "Metal guitar", fingers: [0, 1, 0, 0, 1] },
+  piano: { title: "Piano", fingers: [1, 1, 1, 1, 1] },
+  bass: { title: "Bass", fingers: [1, 0, 0, 0, 0] },
+  drums: { title: "Drums", fingers: [0, 0, 0, 0, 0] },
+};
+const academyLessons = [
+  ...voiceGestureMap.map((gesture) => ({
+    type: "voice",
+    id: gesture.voice,
+    category: "INSTRUMENT VOICE",
+    title: `Choose ${voiceNames[gesture.voice]}`,
+    prompt: `Hold the ${gesture.label.toLowerCase()} steady for a moment. This selects ${voiceNames[gesture.voice].toLowerCase()} as the sound for your air strings.`,
+    live: `SHOW ${gesture.label}`,
+    voice: gesture.voice,
+    gesture,
+  })),
+  {
+    type: "lock", id: "lock", category: "VOICE CONTROL", title: "Lock your instrument",
+    prompt: "Hold three fingers up to lock the current sound. Repeat this pose later to unlock it.",
+    live: "HOLD THREE FINGERS STEADY", fingers: [0, 1, 1, 1, 0],
+  },
+  {
+    type: "create", id: "create", category: "AIR STRINGS", title: "Create a string",
+    prompt: "Start with two pinches close together. Stretch both hands apart, then release. This lesson only practices the gesture; it will not add a playable string.",
+    live: "PINCH CLOSE · STRETCH · RELEASE", fingers: [1, 0, 0, 0, 0],
+  },
+  {
+    type: "move", id: "move", category: "AIR STRINGS", title: "Move a string",
+    prompt: "Hold one palm open. Pinch with the other hand and move it sideways to carry a string.",
+    live: "OPEN PALM + PINCH · MOVE", fingers: [1, 1, 1, 1, 1], secondFingers: [1, 0, 0, 0, 0],
+  },
+  {
+    type: "trash", id: "trash", category: "AIR STRINGS", title: "Throw a string away",
+    prompt: "Pinch a string and hold for one second to select it. Move your hand into the white bin at the lower right, then release.",
+    live: "PINCH · HOLD 1 SECOND · DROP IN BIN", fingers: [1, 0, 0, 0, 0],
+  },
+  {
+    type: "clear", id: "clear", category: "AIR STRINGS", title: "Clear all strings",
+    prompt: "Make two fists. Move them far apart, one to each side of the screen, and hold for two seconds.",
+    live: "TWO FISTS · FAR LEFT + RIGHT · HOLD", fingers: [0, 0, 0, 0, 0], secondFingers: [0, 0, 0, 0, 0],
+  },
+  {
+    type: "clap", id: "clap", category: "SOUND CONTROL", title: "Clear with two claps",
+    prompt: "Make two distinct claps within 0.7 seconds. The microphone listens for the sound; hand distance does not trigger it.",
+    live: "TWO CLAPS · WITHIN 0.7 SECONDS", fingers: [1, 1, 1, 1, 1], secondFingers: [1, 1, 1, 1, 1],
+  },
+];
+const voiceLockStatus = document.querySelector("#voice-lock-status");
 let landmarker;
 let poseLandmarker;
 let bodyPose;
@@ -78,6 +140,11 @@ let roomGain;
 let microphoneStream;
 let guitarHologram;
 let activeMode = "air-strings";
+let academyMode = false;
+let academyLessonIndex = 0;
+let academyLessonPassed = false;
+let academyLessonState = {};
+let academyClapAt = 0;
 let guitarFrets = Array(6).fill(0);
 let guitarFretCandidates = Array(6).fill(0);
 let guitarFretCandidateAt = Array(6).fill(-Infinity);
@@ -92,6 +159,10 @@ let guitarPaletteHoldAt = null;
 let guitarPaletteLastToggleAt = -Infinity;
 let guitarBodyTapLastAt = -Infinity;
 let activeVoice = "guitar";
+let voiceLocked = false;
+let voiceLockGestureStartedAt = 0;
+let voiceLockGestureAnchor = null;
+let voiceLockGestureFired = false;
 let voiceGestureKey = null;
 let voiceGestureStartedAt = 0;
 let voiceGestureAnchor = null;
@@ -202,6 +273,13 @@ function isRockSign(landmarks) {
     && isFingerCurled(landmarks, 12, 9)
     && isFingerCurled(landmarks, 16, 13)
     && isFingerExtended(landmarks, 20, 18);
+}
+
+function isThreeFingerSign(landmarks) {
+  return isFingerExtended(landmarks, 8, 6)
+    && isFingerExtended(landmarks, 12, 10)
+    && isFingerExtended(landmarks, 16, 14)
+    && isFingerCurled(landmarks, 20, 17);
 }
 
 function isThumbsUp(landmarks) {
@@ -317,7 +395,7 @@ function isOpenPalm(landmarks) {
     return tipDistance > jointDistance * 1.12;
   }).length;
   const thumbOpen = landmarkDistance(landmarks, 4, 5) > palmWidth(landmarks) * 0.48;
-  return extendedFingers >= 3 && thumbOpen;
+  return extendedFingers >= 3 && thumbOpen && !isThreeFingerSign(landmarks);
 }
 
 function isClosedFist(landmarks) {
@@ -428,9 +506,292 @@ function clearAllStringsByClap() {
   return hadStrings;
 }
 
+function academyHandMarkup(fingers, x, y, scale = 1) {
+  const extended = fingers || [1, 1, 1, 1, 1];
+  const fingerX = [-32, -16, 0, 16, 32];
+  const digits = fingerX.map((finger, index) => {
+    const length = extended[index] ? 57 : 20;
+    const width = index === 0 ? 7 : 6;
+    return `<path class="academy-hand-line" d="M ${finger} 13 Q ${finger - 1} 7 ${finger - 1} 0 L ${finger - 1} ${-length + 8} Q ${finger - 1} ${-length} ${finger + 5} ${-length} Q ${finger + 11} ${-length} ${finger + 11} ${-length + 8} L ${finger + 11} 18" stroke-width="${width}"/>`;
+  }).join("");
+  return `<g class="academy-hand" transform="translate(${x} ${y}) scale(${scale})"><path class="academy-hand-line academy-palm-line" d="M -37 19 L -37 55 Q -37 69 -24 73 L 24 73 Q 38 69 38 55 L 38 20"/><path class="academy-hand-line" d="M -37 43 Q -52 43 -51 34 Q -50 27 -44 29 L -33 40" stroke-width="8"/>${digits}<path class="academy-hand-line academy-wrist-line" d="M -22 71 L -19 91 M 22 71 L 19 91"/></g>`;
+}
+
+function academyInstrumentMarkup(kind) {
+  if (kind === "guitar" || kind === "bass" || kind === "metal") {
+    const metal = kind === "metal";
+    const body = metal
+      ? "M -47 -15 L -23 -10 L -10 -31 L 1 -15 Q 26 -29 47 -12 L 35 1 L 52 18 L 25 17 L 13 35 L 0 18 L -24 31 L -21 8 L -49 5 L -37 -5 Z"
+      : "M -42 -11 C -58 -35 -29 -44 -14 -26 C 0 -45 34 -37 28 -12 C 54 -1 38 35 16 26 C 0 47 -32 39 -28 14 C -49 13 -57 1 -42 -11 Z";
+    const count = kind === "bass" ? 4 : 6;
+    const stringsMarkup = Array.from({ length: count }, (_, index) => {
+      const offset = index * 4 - (count - 1) * 2;
+      return `<path d="M ${offset} 4 L ${offset + (metal ? 118 : 128)} -119"/>`;
+    }).join("");
+    const fretLines = Array.from({ length: 6 }, (_, index) => {
+      const y = -104 + index * 12;
+      return `<path d="M -15 ${y} L 15 ${y - 8}"/>`;
+    }).join("");
+    return `<g class="academy-instrument-shape academy-${kind}" transform="translate(0 38) rotate(7)"><path class="academy-object-outline" d="M -10 7 L -18 -110 L -22 -124 L 22 -132 L 25 -116 L 15 5"/><path class="academy-object-outline" d="M -22 -124 L -28 -141 L 25 -151 L 30 -135"/>${fretLines}<path class="academy-object-outline" d="${body}"/><ellipse cx="0" cy="-2" rx="12" ry="16"/><path class="academy-object-detail" d="M -23 2 L 24 0 M -19 13 L 20 12 M -11 -20 L 11 -19"/>${stringsMarkup}</g>`;
+  }
+  if (kind === "synth" || kind === "piano") {
+    const piano = kind === "piano";
+    const keys = Array.from({ length: 12 }, (_, index) => `<path d="M ${-73 + index * 12} 38 L ${-73 + index * 12} 88"/>`).join("");
+    const blackKeys = Array.from({ length: 7 }, (_, index) => `<path class="academy-black-key" d="M ${-62 + index * 24} 38 L ${-62 + index * 24} 65"/>`).join("");
+    return `<g class="academy-instrument-shape academy-${kind}" transform="translate(0 0)"><path class="academy-object-outline" d="M -83 36 Q -83 28 -74 28 L 74 28 Q 83 28 83 36 L 83 91 Q 83 98 74 98 L -74 98 Q -83 98 -83 91 Z"/>${keys}${blackKeys}<path class="academy-object-outline" d="M -72 12 L 72 12 L 72 27 L -72 27 Z"/><path class="academy-object-detail" d="M -60 19 L 22 19 M 41 19 L 59 19"/><circle cx="32" cy="19" r="3"/></g>`;
+  }
+  return `<g class="academy-instrument-shape academy-drums"><ellipse class="academy-object-outline" cx="0" cy="43" rx="42" ry="36"/><ellipse class="academy-object-outline" cx="0" cy="43" rx="34" ry="29"/><path class="academy-object-outline" d="M -70 17 L -29 17 L -29 45 L -70 45 Z M 26 7 L 63 7 L 63 43 L 26 43 Z M -51 15 L -51 -18 M 44 5 L 44 -25 M -76 -19 Q -48 -31 -20 -19 M 23 -26 Q 44 -37 67 -26 M -37 -55 Q 0 -70 37 -55 L 27 -50 Q 0 -57 -27 -50 Z"/><path class="academy-object-detail" d="M -51 -18 L -70 -34 M 44 -25 L 66 -37 M -57 48 L -61 91 M 48 44 L 53 87 M -25 73 L -32 96 M 25 73 L 32 96"/></g>`;
+}
+
+function academyArtMarkup(lesson) {
+  const voice = lesson.type === "voice" ? lesson.voice : lesson.type === "lock" ? activeVoice : null;
+  let hands = "";
+  let props = "";
+  if (voice) {
+    const fingers = lesson.type === "lock" ? lesson.fingers : academyVoiceArt[voice].fingers;
+    hands = academyHandMarkup(fingers, 112, 139, 0.86);
+    props = `<g class="academy-instrument" transform="translate(310 127) scale(.68)">${academyInstrumentMarkup(voice)}</g>`;
+  } else if (lesson.type === "create") {
+    hands = `${academyHandMarkup([1, 0, 0, 0, 0], 104, 143, .7)}${academyHandMarkup([1, 0, 0, 0, 0], 240, 143, .7)}`;
+    props = `<path class="academy-string-demo" d="M 113 130 Q 170 118 231 130"/><path class="academy-action-arrow" d="M 143 69 L 83 69 M 83 69 L 94 61 M 83 69 L 94 77 M 201 69 L 261 69 M 261 69 L 250 61 M 261 69 L 250 77"/>`;
+  } else if (lesson.type === "move") {
+    hands = `${academyHandMarkup(lesson.fingers, 105, 143, .7)}${academyHandMarkup(lesson.secondFingers, 240, 143, .7)}`;
+    props = `<path class="academy-string-demo" d="M 89 93 Q 174 82 258 93"/><path class="academy-action-arrow" d="M 128 54 L 229 54 M 229 54 L 218 46 M 229 54 L 218 62"/>`;
+  } else if (lesson.type === "trash") {
+    hands = academyHandMarkup(lesson.fingers, 116, 143, .78);
+    props = `<g class="academy-trash-drawing" transform="translate(291 120)"><path d="M -25 -15 L 25 -15 M -14 -15 L -11 -27 L 11 -27 L 14 -15 M -19 -11 L -15 35 L 15 35 L 19 -11 M -7 -3 L -6 27 M 7 -3 L 6 27"/><path class="academy-action-arrow" d="M -88 -5 L -43 -5 M -43 -5 L -54 -13 M -43 -5 L -54 3"/></g>`;
+  } else if (lesson.type === "clear") {
+    hands = `${academyHandMarkup(lesson.fingers, 67, 146, .66)}${academyHandMarkup(lesson.secondFingers, 362, 146, .66)}`;
+    props = `<path class="academy-action-arrow" d="M 121 66 L 46 66 M 46 66 L 58 58 M 46 66 L 58 74 M 309 66 L 385 66 M 385 66 L 373 58 M 385 66 L 373 74"/>`;
+  } else if (lesson.type === "clap") {
+    hands = `${academyHandMarkup(lesson.fingers, 153, 151, .7)}${academyHandMarkup(lesson.secondFingers, 250, 151, .7)}`;
+    props = `<path class="academy-action-arrow" d="M 185 43 L 203 29 L 221 43 M 191 26 L 203 13 L 215 26"/>`;
+  }
+  return `<svg viewBox="0 0 430 220" role="img" aria-label="White holographic ${lesson.title.toLowerCase()} gesture illustration"><defs><filter id="academy-glow"><feGaussianBlur stdDeviation="2.4" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><g filter="url(#academy-glow)">${props}${hands}</g><circle class="academy-art-orbit" cx="215" cy="110" r="100"/><path class="academy-art-scan" d="M 24 194 L 406 194"/></svg>`;
+}
+
+function setAcademyStatus(message, passed = false) {
+  academyStatusCopy.textContent = message;
+  academyStatus.classList.toggle("is-success", passed);
+  if (passed) {
+    academyLessonPassed = true;
+    academyNextButton.disabled = false;
+    academyNextButton.textContent = academyLessonIndex === academyLessons.length - 1 ? "FINISH ACADEMY" : "NEXT GESTURE";
+    academyArt.classList.remove("is-success");
+    requestAnimationFrame(() => academyArt.classList.add("is-success"));
+  }
+}
+
+function showAcademyLesson() {
+  const lesson = academyLessons[academyLessonIndex];
+  academyLessonPassed = false;
+  academyLessonState = {};
+  academyClapAt = 0;
+  academyNextButton.disabled = true;
+  academyNextButton.textContent = "COMPLETE THIS GESTURE";
+  academyEyebrow.textContent = lesson.category;
+  academyTitle.textContent = lesson.title;
+  academyCopy.textContent = lesson.prompt;
+  academyProgressLabel.textContent = `${String(academyLessonIndex + 1).padStart(2, "0")} / ${String(academyLessons.length).padStart(2, "0")}`;
+  academyProgress.style.width = `${(academyLessonIndex / academyLessons.length) * 100}%`;
+  academyArt.innerHTML = academyArtMarkup(lesson);
+  academyArt.classList.remove("is-success");
+  academyPanel.classList.toggle("is-trash-lesson", lesson.type === "trash");
+  setAcademyStatus(lesson.live);
+}
+
+function showAcademyComplete() {
+  academyLessonPassed = true;
+  academyEyebrow.textContent = "GESTURE ACADEMY · COMPLETE";
+  academyTitle.textContent = "Ready to play.";
+  academyCopy.textContent = "You practiced every instrument pose, string action, voice lock, and clap gesture with the live camera.";
+  academyProgressLabel.textContent = `${String(academyLessons.length).padStart(2, "0")} / ${String(academyLessons.length).padStart(2, "0")}`;
+  academyProgress.style.width = "100%";
+  academyArt.innerHTML = `<svg viewBox="0 0 430 220" role="img" aria-label="Completed gesture training"><circle class="academy-complete-ring" cx="215" cy="110" r="62"/><path class="academy-complete-check" d="M 182 111 L 205 133 L 250 86"/><circle class="academy-art-orbit" cx="215" cy="110" r="100"/></svg>`;
+  academyArt.classList.add("is-success");
+  academyPanel.classList.remove("is-trash-lesson");
+  setAcademyStatus("ALL GESTURES LEARNED", true);
+  academyNextButton.disabled = false;
+  academyNextButton.textContent = "REPLAY ACADEMY";
+}
+
+function startAcademy() {
+  academyMode = true;
+  academyLessonIndex = 0;
+  academyPanel.classList.add("is-open");
+  academyPanel.setAttribute("aria-hidden", "false");
+  document.body.classList.add("is-academy-mode");
+  showAcademyLesson();
+  setSessionLabel("GESTURE ACADEMY", "is-ready");
+  showHint("FOLLOW THE WHITE HAND GUIDE", "✧", 0);
+}
+
+function exitAcademy() {
+  academyMode = false;
+  musicActive = false;
+  activeMode = "air-strings";
+  academyPanel.classList.remove("is-open");
+  academyPanel.setAttribute("aria-hidden", "true");
+  document.body.classList.remove("is-academy-mode");
+  microphoneStream?.getTracks().forEach((track) => track.stop());
+  microphoneStream = null;
+  video.srcObject = null;
+  video.classList.remove("is-live");
+  analyser = null;
+  if (audioContext && audioContext.state !== "closed") audioContext.close().catch(() => {});
+  audioContext = null;
+  masterGain = null;
+  roomGain = null;
+  launchScreen.classList.remove("is-dismissed");
+  setSessionLabel("CAMERA OFF");
+  modeStartButtons.forEach((button) => {
+    button.disabled = false;
+    button.querySelector("[data-start-label]").textContent = button === startButton ? "OPEN AIR STRINGS" : button === guitarModeButton ? "GUITAR MODE" : "GESTURE ACADEMY";
+  });
+}
+
+function advanceAcademy() {
+  if (!academyLessonPassed) return;
+  if (academyLessonIndex >= academyLessons.length) {
+    academyLessonIndex = 0;
+    showAcademyLesson();
+    return;
+  }
+  academyLessonIndex += 1;
+  if (academyLessonIndex >= academyLessons.length) showAcademyComplete();
+  else showAcademyLesson();
+}
+
+function holdAcademyGesture(hand, now, statusCopy) {
+  if (!academyLessonState.holdStartedAt || !academyLessonState.anchor
+    || Math.hypot(hand.palm.x - academyLessonState.anchor.x, hand.palm.y - academyLessonState.anchor.y) > 72) {
+    academyLessonState.holdStartedAt = now;
+    academyLessonState.anchor = { ...hand.palm };
+  }
+  const elapsed = now - academyLessonState.holdStartedAt;
+  if (elapsed >= 720) setAcademyStatus("GESTURE RECOGNIZED · NICE HOLD", true);
+  else setAcademyStatus(`${statusCopy} · ${Math.max(1, Math.ceil((720 - elapsed) / 100) / 10).toFixed(1)}S`);
+}
+
+function updateAcademyLesson(currentHands, now) {
+  const lesson = academyLessons[academyLessonIndex];
+  if (!lesson || academyLessonPassed) return;
+  if (lesson.type === "voice" || lesson.type === "lock") {
+    const candidate = lesson.type === "voice"
+      ? currentHands.find((hand) => lesson.gesture.matches(hand))
+      : currentHands.find((hand) => hand.threeFingerSign);
+    if (candidate) holdAcademyGesture(candidate, now, lesson.live);
+    else {
+      academyLessonState.holdStartedAt = 0;
+      academyLessonState.anchor = null;
+      setAcademyStatus(lesson.live);
+    }
+    return;
+  }
+  if (lesson.type === "create") {
+    const pair = currentHands.length >= 2 && currentHands[0].pinched && currentHands[1].pinched;
+    if (pair) {
+      const first = currentHands[0];
+      const second = currentHands[1];
+      const startGap = Math.hypot(first.pinchStart.x - second.pinchStart.x, first.pinchStart.y - second.pinchStart.y);
+      const currentGap = Math.hypot(first.index.x - second.index.x, first.index.y - second.index.y);
+      if (!academyLessonState.startedNear && startGap <= pinchStartDistance()) {
+        academyLessonState.startedNear = true;
+        academyLessonState.requiredSpread = requiredPinchSpread(startGap);
+      }
+      if (academyLessonState.startedNear && currentGap >= academyLessonState.requiredSpread) {
+        academyLessonState.stretched = true;
+        setAcademyStatus("STRING SHAPE READY · RELEASE BOTH HANDS");
+      } else if (academyLessonState.startedNear) setAcademyStatus("GOOD START · KEEP STRETCHING APART");
+      else setAcademyStatus("START BOTH PINCHES CLOSE TOGETHER");
+      return;
+    }
+    if (academyLessonState.stretched && currentHands.length >= 2 && currentHands.every((hand) => !hand.pinched)) {
+      setAcademyStatus("TWO PINCHES · STRETCH · RELEASE · LEARNED", true);
+    } else if (academyLessonState.startedNear) setAcademyStatus("KEEP BOTH PINCHES · STRETCH FAR · RELEASE");
+    return;
+  }
+  if (lesson.type === "move") {
+    const openHand = currentHands.find((hand) => hand.openPalm);
+    const pinchHand = currentHands.find((hand) => hand.pinched);
+    if (openHand && pinchHand && openHand.id !== pinchHand.id) {
+      const point = pinchHand.index;
+      if (!academyLessonState.moveAnchor) academyLessonState.moveAnchor = { ...point };
+      const distance = Math.hypot(point.x - academyLessonState.moveAnchor.x, point.y - academyLessonState.moveAnchor.y);
+      if (distance >= 52) setAcademyStatus("OPEN PALM + PINCH MOVE · LEARNED", true);
+      else setAcademyStatus("KEEP THE PALM OPEN · MOVE YOUR PINCH");
+    } else {
+      academyLessonState.moveAnchor = null;
+      setAcademyStatus(lesson.live);
+    }
+    return;
+  }
+  if (lesson.type === "trash") {
+    const hand = currentHands.find((candidate) => candidate.pinched);
+    const trashZone = document.querySelector("#academy-trash-zone");
+    const zone = trashZone.getBoundingClientRect();
+    if (hand) {
+      if (!academyLessonState.dropStarted) {
+        academyLessonState.dropStarted = true;
+        academyLessonState.pinchStartedAt = now;
+        academyLessonState.selected = false;
+        academyLessonState.enteredBin = false;
+      }
+      if (now - academyLessonState.pinchStartedAt >= 1000) academyLessonState.selected = true;
+      const inBin = hand.index.x >= zone.left && hand.index.x <= zone.right && hand.index.y >= zone.top && hand.index.y <= zone.bottom;
+      trashZone.classList.toggle("is-targeted", academyLessonState.selected && inBin);
+      if (academyLessonState.selected && inBin) academyLessonState.enteredBin = true;
+      if (!academyLessonState.selected) setAcademyStatus(`HOLD TO SELECT · ${Math.max(0, (1000 - (now - academyLessonState.pinchStartedAt)) / 1000).toFixed(1)}S`);
+      else setAcademyStatus(academyLessonState.enteredBin ? "IN THE BIN · RELEASE TO DROP" : "SELECTED · MOVE INTO THE WHITE BIN");
+    } else if (academyLessonState.selected && academyLessonState.enteredBin) {
+      trashZone.classList.remove("is-targeted");
+      setAcademyStatus("PINCH · DRAG · RELEASE · LEARNED", true);
+    }
+    else {
+      academyLessonState.dropStarted = false;
+      trashZone.classList.remove("is-targeted");
+      setAcademyStatus(lesson.live);
+    }
+    return;
+  }
+  if (lesson.type === "clear") {
+    const fists = currentHands.filter((hand) => hand.closedFist).slice(0, 2).sort((a, b) => a.palm.x - b.palm.x);
+    const farApart = fists.length === 2 && fists[0].palm.x < window.innerWidth * .23 && fists[1].palm.x > window.innerWidth * .77;
+    if (!farApart) {
+      academyLessonState.fistsAt = 0;
+      setAcademyStatus(lesson.live);
+      return;
+    }
+    if (!academyLessonState.fistsAt) academyLessonState.fistsAt = now;
+    const elapsed = now - academyLessonState.fistsAt;
+    if (elapsed >= 2000) setAcademyStatus("TWO EDGE FISTS · LEARNED", true);
+    else setAcademyStatus(`HOLD TWO EDGE FISTS · ${(Math.max(0, (2000 - elapsed) / 1000)).toFixed(1)}S`);
+    return;
+  }
+}
+
 function handleClapSound(now) {
   if (activeMode !== "air-strings") return;
   const clapWindow = 720;
+  if (academyMode) {
+    if (academyLessons[academyLessonIndex]?.type !== "clap" || academyLessonPassed) return;
+    if (academyClapAt && now - academyClapAt <= clapWindow) {
+      academyClapAt = 0;
+      lastClapAt = 0;
+      setAcademyStatus("TWO CLAPS DETECTED · LEARNED", true);
+    } else {
+      academyClapAt = now;
+      lastClapAt = now;
+      setAcademyStatus("ONE CLAP · CLAP AGAIN QUICKLY");
+      window.setTimeout(() => {
+        if (academyMode && academyClapAt === now && !academyLessonPassed) {
+          academyClapAt = 0;
+          setAcademyStatus("ONE CLAP · TRY TWO WITHIN 0.7S");
+        }
+      }, clapWindow + 40);
+    }
+    return;
+  }
   if (pendingClapTimer !== null && now - lastClapAt <= clapWindow) {
     window.clearTimeout(pendingClapTimer);
     pendingClapTimer = null;
@@ -460,7 +821,19 @@ function handleClapSound(now) {
   }, clapWindow);
 }
 
+function updateVoiceLockUI() {
+  voiceLockStatus.textContent = voiceLocked ? `LOCKED · ${voiceNames[activeVoice]}` : "3 FINGERS · UNLOCKED";
+  voiceLockStatus.classList.toggle("is-locked", voiceLocked);
+  voiceLockStatus.title = voiceLocked
+    ? "Hold three fingers up to unlock the selected instrument"
+    : "Hold three fingers up to lock the selected instrument";
+}
+
 function setVoice(voice) {
+  if (voiceLocked && voice !== activeVoice) {
+    showHint(`VOICE LOCKED · THREE FINGERS TO UNLOCK`, "♙", 1400);
+    return;
+  }
   if (voice === activeVoice) return;
   activeVoice = voice;
   for (const button of voiceButtons) {
@@ -469,6 +842,7 @@ function setVoice(voice) {
     button.setAttribute("aria-pressed", String(selected));
   }
   updateVoicePaintUI();
+  updateVoiceLockUI();
   const label = voice === "metal" ? "METAL GUITAR" : voice.toUpperCase();
   showHint(voicePaintMode ? `${label} BRUSH · PINCH A SECTION` : `${label} VOICE`, voiceMarks[voice], 1500);
 }
@@ -480,9 +854,39 @@ function resetVoiceGesture() {
   voiceGestureFired = false;
 }
 
+function updateVoiceLockGesture(currentHands, now) {
+  if (activeMode !== "air-strings" || !musicActive || draft || drag || currentHands.some((hand) => hand.pinched)) {
+    voiceLockGestureStartedAt = 0;
+    voiceLockGestureAnchor = null;
+    voiceLockGestureFired = false;
+    return false;
+  }
+  const lockHand = currentHands.find((hand) => hand.threeFingerSign);
+  if (!lockHand) {
+    voiceLockGestureStartedAt = 0;
+    voiceLockGestureAnchor = null;
+    voiceLockGestureFired = false;
+    return false;
+  }
+  if (!voiceLockGestureAnchor || Math.hypot(lockHand.palm.x - voiceLockGestureAnchor.x, lockHand.palm.y - voiceLockGestureAnchor.y) > 54) {
+    voiceLockGestureStartedAt = now;
+    voiceLockGestureAnchor = { ...lockHand.palm };
+    voiceLockGestureFired = false;
+    showHint(voiceLocked ? "HOLD THREE FINGERS · UNLOCK VOICE" : "HOLD THREE FINGERS · LOCK VOICE", "Ⅲ", 0);
+    return true;
+  }
+  if (!voiceLockGestureFired && now - voiceLockGestureStartedAt >= 720) {
+    voiceLockGestureFired = true;
+    voiceLocked = !voiceLocked;
+    updateVoiceLockUI();
+    showHint(voiceLocked ? `${voiceNames[activeVoice]} VOICE LOCKED` : "VOICE UNLOCKED", "Ⅲ", 1600);
+  }
+  return true;
+}
+
 function updateVoiceGesture(currentHands, now) {
   const bothFists = currentHands.length >= 2 && currentHands.filter((hand) => hand.closedFist).length >= 2;
-  if (activeMode !== "air-strings" || !musicActive || draft || drag || currentHands.some((hand) => hand.pinched) || bothFists) {
+  if (activeMode !== "air-strings" || !musicActive || voiceLocked || draft || drag || currentHands.some((hand) => hand.pinched) || bothFists) {
     resetVoiceGesture();
     return;
   }
@@ -1090,7 +1494,7 @@ function beginOneHandPinch(hand, now, moveMode) {
   }
   hand.pendingGrab = { id: hit.string.id, startedAt: now, mode: "trash" };
   trashTarget.classList.add("is-visible");
-  showHint("HOLD PINCH · DRAG STRING INTO BIN", "⌁", 0);
+  showHint("HOLD PINCH ONE SECOND · DRAG INTO BIN", "⌁", 0);
 }
 
 function advancePendingGrab(hand, now) {
@@ -1101,7 +1505,7 @@ function advancePendingGrab(hand, now) {
     hand.pendingGrab = null;
     return;
   }
-  if (now - pending.startedAt < 620) return;
+  if (now - pending.startedAt < 1000) return;
   drag = {
     id: pending.id,
     handId: hand.id,
@@ -1391,6 +1795,17 @@ function updateGestureState(currentHands, now) {
     gestureCursor.classList.remove("is-visible", "is-pinched");
   }
 
+  if (academyMode) {
+    draft = null;
+    cancelDrag();
+    updateAcademyLesson(currentHands, now);
+    for (const hand of currentHands) {
+      hand.previousIndex = { ...hand.index };
+      hand.wasPinched = hand.pinched;
+    }
+    return;
+  }
+
   if (!musicActive) {
     draft = null;
     cancelDrag();
@@ -1460,7 +1875,8 @@ function updateGestureState(currentHands, now) {
   } else {
     fistEdgeHintShown = false;
   }
-  updateVoiceGesture(currentHands, now);
+  if (updateVoiceLockGesture(currentHands, now)) resetVoiceGesture();
+  else updateVoiceGesture(currentHands, now);
 
   if (currentHands.length === 0) {
     if (draft) finishStringDraft();
@@ -1719,6 +2135,7 @@ function drawFrame(now) {
         pinchStart,
         openPalm: isOpenPalm(landmarks), closedFist: isClosedFist(landmarks), peaceSign: isPeaceSign(landmarks),
         pointSign: isPointSign(landmarks), rockSign: isRockSign(landmarks), thumbsUp: isThumbsUp(landmarks),
+        threeFingerSign: isThreeFingerSign(landmarks),
         wasPinched: prior.wasPinched || false, previousIndex: prior.index, uiTarget: prior.uiTarget || null, pendingGrab: prior.pendingGrab || null,
       };
     });
@@ -1829,15 +2246,19 @@ function setGuitarTone(nextTone) {
 }
 
 async function startStage(mode = "air-strings", sourceButton = startButton) {
-  activeMode = mode;
+  const enteringAcademy = mode === "academy";
+  academyMode = enteringAcademy;
+  activeMode = enteringAcademy ? "air-strings" : mode;
   modeStartButtons.forEach((button) => {
     button.disabled = true;
-    button.querySelector("[data-start-label]").textContent = button === sourceButton ? "OPENING CAMERA…" : button === guitarModeButton ? "GUITAR MODE" : "OPEN AIR STRINGS";
+    button.querySelector("[data-start-label]").textContent = button === sourceButton
+      ? "OPENING CAMERA…"
+      : button === guitarModeButton ? "GUITAR MODE" : button === academyModeButton ? "GESTURE ACADEMY" : "OPEN AIR STRINGS";
   });
   permissionError.textContent = "";
   try {
     microphoneStream = await navigator.mediaDevices.getUserMedia({
-      audio: mode === "air-strings" ? { echoCancellation: true, noiseSuppression: false, autoGainControl: true } : false,
+      audio: mode !== "guitar" ? { echoCancellation: true, noiseSuppression: false, autoGainControl: true } : false,
       video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 60 } },
     });
     video.srcObject = microphoneStream;
@@ -1854,15 +2275,16 @@ async function startStage(mode = "air-strings", sourceButton = startButton) {
     masterGain.connect(dryGain).connect(audioContext.destination);
     masterGain.connect(convolver).connect(roomGain).connect(audioContext.destination);
     await audioContext.resume();
-    if (mode === "air-strings") startClapDetection(microphoneStream);
+    if (mode !== "guitar") startClapDetection(microphoneStream);
     video.classList.add("is-live");
     launchScreen.classList.add("is-dismissed");
     document.body.classList.toggle("is-guitar-mode", mode === "guitar");
+    document.body.classList.toggle("is-academy-mode", enteringAcademy);
     guitarCanvas.classList.toggle("is-visible", mode === "guitar" && Boolean(guitarHologram));
     guitarHud.classList.toggle("is-visible", mode === "guitar");
     controlDeck.classList.toggle("is-guitar-mode", mode === "guitar");
-    controlDeck.classList.add("is-visible");
-    musicActive = mode === "guitar";
+    controlDeck.classList.toggle("is-visible", !enteringAcademy);
+    musicActive = mode === "guitar" || enteringAcademy;
     centerMessage.classList.toggle("is-visible", mode === "air-strings" && strings.length === 0);
     if (mode === "guitar") {
       guitarFrets = Array(6).fill(0);
@@ -1881,11 +2303,14 @@ async function startStage(mode = "air-strings", sourceButton = startButton) {
       setGuitarTone("clean");
       updateGuitarHud();
       micCopy.textContent = "TORSO + HANDS TRACKING · LEFT FRET / RIGHT STRUM";
+    } else if (enteringAcademy) {
+      micCopy.textContent = "LIVE CAMERA + MIC · FOLLOW WHITE HAND GUIDE";
+      startAcademy();
     } else {
       micCopy.textContent = "MIC LISTENING FOR A CLAP";
     }
-    setSessionLabel("LOADING HAND TRACKING");
-    showHint(mode === "guitar" ? "KEEP TORSO IN VIEW · LEFT HAND NECK · RIGHT BODY" : "CLAP TO STEP INTO MUSIC MODE", mode === "guitar" ? "ϟ" : "⌁", 0);
+    if (!enteringAcademy) setSessionLabel("LOADING HAND TRACKING");
+    if (!enteringAcademy) showHint(mode === "guitar" ? "KEEP TORSO IN VIEW · LEFT HAND NECK · RIGHT BODY" : "CLAP TO STEP INTO MUSIC MODE", mode === "guitar" ? "ϟ" : "⌁", 0);
     requestAnimationFrame(drawFrame);
     if (mode === "guitar") {
       initializeGuitarMode().catch((error) => {
@@ -1896,9 +2321,9 @@ async function startStage(mode = "air-strings", sourceButton = startButton) {
     }
     try {
       await loadHandTracker();
-      setSessionLabel(mode === "guitar" ? "GUITAR MODE" : "CLAP TO PLAY", mode === "guitar" ? "is-playing" : "is-ready");
-      calibrationButton.disabled = false;
-      calibrationButton.classList.add("is-visible");
+      setSessionLabel(enteringAcademy ? "GESTURE ACADEMY · LIVE" : mode === "guitar" ? "GUITAR MODE" : "CLAP TO PLAY", mode === "guitar" ? "is-playing" : "is-ready");
+      calibrationButton.disabled = enteringAcademy;
+      calibrationButton.classList.toggle("is-visible", !enteringAcademy);
       scaleLabel.textContent = scaleModes[activeScaleIndex].label;
       updateSensitivityUI();
       updateToneUI();
@@ -1906,9 +2331,12 @@ async function startStage(mode = "air-strings", sourceButton = startButton) {
     } catch (error) {
       console.error("Hand tracking failed to load", error);
       setSessionLabel("TRACKING UNAVAILABLE");
+      if (enteringAcademy) setAcademyStatus("HAND TRACKING DID NOT LOAD · CHECK YOUR CONNECTION");
       showHint(mode === "guitar" ? "BODY + HAND TRACKING COULD NOT LOAD · CHECK YOUR CONNECTION" : "HAND TRACKING COULD NOT LOAD · CHECK YOUR CONNECTION", "!", 0);
     }
   } catch (error) {
+    academyMode = false;
+    document.body.classList.remove("is-academy-mode");
     console.error("Could not start the camera and microphone", error);
     const permissionDenied = error.name === "NotAllowedError" || error.name === "SecurityError";
     permissionError.textContent = permissionDenied
@@ -1916,17 +2344,23 @@ async function startStage(mode = "air-strings", sourceButton = startButton) {
       : "Could not open the camera. Check that it is connected and not being used by another app.";
     modeStartButtons.forEach((button) => {
       button.disabled = false;
-      button.querySelector("[data-start-label]").textContent = button === sourceButton ? "TRY AGAIN" : button === guitarModeButton ? "GUITAR MODE" : "OPEN AIR STRINGS";
+      button.querySelector("[data-start-label]").textContent = button === sourceButton
+        ? "TRY AGAIN"
+        : button === guitarModeButton ? "GUITAR MODE" : button === academyModeButton ? "GESTURE ACADEMY" : "OPEN AIR STRINGS";
     });
   }
 }
 
 startButton.addEventListener("click", () => startStage("air-strings", startButton));
 guitarModeButton.addEventListener("click", () => startStage("guitar", guitarModeButton));
+academyModeButton.addEventListener("click", () => startStage("academy", academyModeButton));
+academyNextButton.addEventListener("click", advanceAcademy);
+document.querySelector("#academy-home-button").addEventListener("click", exitAcademy);
 window.addEventListener("resize", resizeCanvas);
 window.addEventListener("keydown", (event) => {
   if (event.key === "Escape") closeGuide();
   if (event.key === "Escape") closeCalibration();
+  if (event.key === "Escape" && academyMode) exitAcademy();
 });
 resizeCanvas();
 scaleLabel.textContent = scaleModes[activeScaleIndex].label;
